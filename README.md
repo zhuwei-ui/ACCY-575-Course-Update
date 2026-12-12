@@ -22,7 +22,7 @@ The semester has five parts — three required, plus two optional ones for stude
 
 - **Part 1 (Modules 1–7) — AI-Assisted Reproducible Workflows.** You learn to set up and run a professional-grade analytical project: VS Code, `uv`, Git/GitHub, project structure, secrets handling, data validation, and AI-assisted coding. Your deliverable is a reproducible GitHub repository, not a Jupyter notebook.
 - **Part 2 (Modules 8–9) — AI-Enabled Archival Data and Replication.** You build a research dataset straight from the SEC's EDGAR system: a CIK-year panel of 10-K filings, financial statement items from XBRL *as first reported*, Item 4.02 restatement disclosures, and the text of both, with a coding agent doing the implementation from your briefs. Then you use it to implement an idea from a published *Journal of Accounting Research* paper: that the topics a 10-K discusses help predict misreporting, beyond what the financial numbers show.
-- **Part 3 (Modules 10–16) — Accounting Analytics Cases.** Seven cases, each a self-contained engagement: a purchasing-card internal audit, a differential analysis of a travel program, a relational database for financial reporting, earnings-call text analytics, an advisory case on Chicago taxi data, a tax migration case, and the PwC case. Case materials and requirements are on Canvas.
+- **Part 3 (Modules 10–16) — Accounting Analytics Cases.** Seven cases, each a self-contained engagement: a purchasing-card internal audit, a differential analysis of a travel program, a relational database for financial reporting, earnings-call text analytics, a tax migration case, an advisory case on Chicago taxi data, and the PwC case. Case materials and requirements are on Canvas.
 - **Part 4 (Optional, Modules 17–25) — Agentic AI Methods and Pipelines.** A self-paced extension: build a Compustat + 10-K MD&A panel on WRDS, then apply one modern method per module (OLS baseline, gradient-boosted trees, BERT, LLM zero-shot, retrieval-augmented generation, OCR, a full agent pipeline, autonomous research agents). It runs on a WRDS class account that expires when the term ends, so take it alongside Part 3.
 - **Part 5 (Optional, Modules 26–28) — Capstone Engagements.** Three open-ended engagements (managerial accounting, financial communications, and an advisory capstone) with a mandate and no prescribed method. They build on the Part 4 panel.
 
@@ -50,7 +50,7 @@ By the end of this course you will be able to:
 - **Git** and a **GitHub** account
 - A coding agent: **GitHub Copilot** (free for verified students as the *GitHub Copilot Student* plan via [GitHub Education](https://github.com/education)), or an equivalent (Claude Code, Cursor, etc.)
 - An **Anthropic API key** with a few dollars of credit, for the LLM extraction step in Module 8 (setup in that module)
-- **Microsoft Excel** (Module 10; optional in Module 11) and **Tableau Public** (free; Module 14)
+- **Microsoft Excel** (Module 10; optional in Module 11) and **Tableau Public** (free; Module 15)
 - **DB Browser for SQLite** (free; the Module 12 notebook is written around it, though its brief shows how to do every step in SQL instead)
 - *Optional parts only:* a **WRDS** class account (the instructor provides the class code; setup in Module 17)
 
@@ -103,8 +103,8 @@ Each module is one case. Case materials, requirements, deliverables, and due dat
 | 11 | Differential analysis of a centralized travel program |
 | 12 | Relational databases and SQL for financial reporting |
 | 13 | Processing earnings conference calls |
-| 14 | Yellow Cab Chicago |
-| 15 | Tax migration |
+| 14 | Tax migration |
+| 15 | Yellow Cab Chicago |
 | 16 | PwC case |
 
 ### Part 4 (Optional) — Agentic AI Methods and Pipelines
