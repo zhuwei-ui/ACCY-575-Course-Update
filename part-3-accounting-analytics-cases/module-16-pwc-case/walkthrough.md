@@ -42,7 +42,7 @@ The data and the case document are PwC's, used under terms that keep them inside
 
 **For everyone:**
 
-**Get Tableau Desktop, not Tableau Public, for the real data.** Tableau Public is built to publish to the web, and anything you publish there is public. Our class has a course license for Tableau Desktop, so install it with that license key and use Tableau Desktop for every workbook that touches the real data. The template you build on fake data in §3 can be built in either.
+**Use Tableau Desktop, never Tableau Public.** The course uses Tableau Desktop throughout, with the class license. Tableau Public is built to publish to the web, and anything you publish there is public, so it must never touch this case's data, real or fake.
 
 **Pick roles.** One teammate creates the repo (the *owner*). Everyone else clones it. Every teammate does §4 on their own machine, because the restricted folder never travels through Git.
 
