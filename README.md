@@ -18,6 +18,8 @@
 
 The course teaches you how to do real data analysis on real accounting and finance data the way it's done in 2027: with modern tooling, a coding agent at your side, and your own judgment as the load-bearing skill.
 
+**The guiding principle.** In the age of AI, the course emphasizes the roles that remain human: **thinking, checking, and communicating**. This principle guides the design of the whole course. A coding agent can write much of the code, but you decide what question to ask and how to answer it, you check that the answer is right and not just that the code ran, and you present the result so that a manager or a client can act on it. Every part of the course builds these three skills.
+
 The semester has five parts — three required, plus two optional ones for students who want to go further:
 
 - **Part 1 (Modules 1–7) — AI-Assisted Reproducible Workflows.** You learn to set up and run a professional-grade analytical project: VS Code, `uv`, Git/GitHub, project structure, secrets handling, data validation, and AI-assisted coding. Your deliverable is a reproducible GitHub repository, not a Jupyter notebook.
@@ -50,7 +52,7 @@ By the end of this course you will be able to:
 - **Git** and a **GitHub** account
 - A coding agent: **GitHub Copilot** (free for verified students as the *GitHub Copilot Student* plan via [GitHub Education](https://github.com/education)), or an equivalent (Claude Code, Cursor, etc.)
 - An **Anthropic API key** with a few dollars of credit, for the LLM extraction step in Module 8 (setup in that module)
-- **Microsoft Excel** (Module 10; optional in Module 11) and **Tableau Public** (free; Module 15)
+- **Microsoft Excel** (Module 10; optional in Module 11) and **Tableau Desktop** (class license; used throughout the course)
 - **DB Browser for SQLite** (free; the Module 12 notebook is written around it, though its brief shows how to do every step in SQL instead)
 - *Optional parts only:* a **WRDS** class account (the instructor provides the class code; setup in Module 17)
 
