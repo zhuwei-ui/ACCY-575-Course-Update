@@ -1,6 +1,6 @@
 # Module 16 — Case: PwC
 
-> **Hands-on:** [walkthrough.md](walkthrough.md) — setting up a team repo that keeps the client's real data apart from everything else, building your Python pipeline and Tableau template on fake data, running them on the real data, and, if your team uses a coding agent, locking the agent out of the real data and deciding which results it may see.
+> **Hands-on:** [walkthrough.md](walkthrough.md) — the workflow for client data, worked end to end on a side question (how customer communications changed over five years), not on the case itself: setting up a team repo that keeps the client's real data apart from everything else, building a Python pipeline and Tableau template on fake data, running them on the real data, and, if your team uses a coding agent, locking the agent out of the real data and deciding which results it may see. Answering the case is your team's work.
 
 ## Motivation
 
