@@ -224,7 +224,7 @@ Why each rule is there:
 - **Fiscal 2011–2021.** XBRL was phased in by company size, and the last phase (all remaining filers, including small companies) began with each company's first 10-Q for a period ending after June 15, 2011. Fiscal 2011 is therefore the first year §6 can fill for nearly everyone. (A few small companies with June–August 2011 year-ends filed that 10-K without XBRL.) The panel stops at 2021 because restatements take time to surface. A company filing a 4.02 in 2024 about its fiscal 2021 statements is ordinary, so the last few years before your download date always look cleaner than they really are. Stopping at 2021 leaves roughly three years for problems to come out.
 - **Dropping asset-backed trusts.** They file thousands of 10-Ks a year under Regulation AB, with no balance sheet or income statement. Left in, they inflate every count, get sampled for text in §8b, and then drop out of Module 9 for missing financials.
 - **`combined`.** A combined 10-K's accession sits under the parent and under each co-registrant subsidiary, and usually only the parent's numbers are in the XBRL (§6). Flag them now, so the §6 misses and the §9 uniqueness check have an explanation.
-- **`n_amendments`.** Brown, Crowley, and Elliott (the Module 9 paper) built one of their misreporting samples from 10-K/As. You won't use it that way, but it's a free signal worth keeping.
+- **`n_amendments`.** A 10-K/A is a company correcting or completing its own annual report. Some research uses amendments to identify misreporting; here it's a free signal worth keeping, and a candidate input for your own predictor in Module 9 Part B.
 
 > **Two traps the agent will walk into.** Both are genuinely easy to miss, so check the diff for them specifically.
 >
@@ -332,7 +332,7 @@ So "not found" must not silently become 0, and it must not silently become NaN e
 > 2. Keep `num` rows for those accessions with `uom == "USD"`, empty `segments` and `coreg` (the consolidated company; empty fields read as NaN, so test with `.fillna("") == ""`), and `version != adsh` (standard tags only).
 > 3. **Instant (balance-sheet) items:** `qtrs == "0"`; the current value has `ddate == period`, and the lagged value (`*_lag`) has `ddate` equal to `period` minus 12 months (at month-end).
 > 4. **Duration (flow) items:** `qtrs == "4"`, with the same `ddate` rules for current and lag.
-> 5. **Walk tags per period, not per variable.** For each variable and each period you need (current and lag), take the first tag in its list that has a value. In the year a company adopts a new standard, the comparative year is often under the old tag and the current year under the new one, so a tag that has only the lag must not block the next tag from supplying the current value. Exception: for `sstk` and `dltis`, take the **largest** value across all listed tags; companies split issuance across several tags, and Module 9 only needs to know whether any of them is positive.
+> 5. **Walk tags per period, not per variable.** For each variable and each period you need (current and lag), take the first tag in its list that has a value. In the year a company adopts a new standard, the comparative year is often under the old tag and the current year under the new one, so a tag that has only the lag must not block the next tag from supplying the current value. Exception: for `sstk` and `dltis`, take the **largest** value across all listed tags. Companies split issuance across several tags, and some also report a total alongside the parts, so summing would double-count; the largest is the best single approximation of the total. Note in the docstring that it understates the total for a company that reports only the parts.
 > 6. `assert` there is at most one value per `(adsh, tag, ddate, qtrs)` after these filters.
 >
 > Variables and tag lists (extend them if your coverage checks say so, and record every change in the docstring):
@@ -352,8 +352,25 @@ So "not found" must not silently become 0, and it must not silently become NaN e
 > | `fincf` financing cash flow | duration | `NetCashProvidedByUsedInFinancingActivities`, `NetCashProvidedByUsedInFinancingActivitiesContinuingOperations` |
 > | `sstk` stock issued | duration | `ProceedsFromIssuanceOfCommonStock`, `ProceedsFromStockOptionsExercised`, `ProceedsFromIssuanceOfSharesUnderIncentiveAndShareBasedCompensationPlansIncludingStockOptions`, `ProceedsFromIssuanceOrSaleOfEquity`, `ProceedsFromIssuanceInitialPublicOffering`, `ProceedsFromIssuanceOfPrivatePlacement`, `ProceedsFromIssuanceOfPreferredStockAndPreferenceStock` |
 > | `dltis` debt issued | duration | `ProceedsFromIssuanceOfLongTermDebt`, `ProceedsFromIssuanceOfDebt`, `ProceedsFromIssuanceOfSeniorLongTermDebt`, `ProceedsFromIssuanceOfSecuredDebt`, `ProceedsFromIssuanceOfUnsecuredDebt`, `ProceedsFromConvertibleDebt`, `ProceedsFromNotesPayable`, `ProceedsFromBankDebt`, `ProceedsFromLongTermLinesOfCredit`, `ProceedsFromLinesOfCredit`, `ProceedsFromRelatedPartyDebt` |
+> | `act` current assets | instant | `AssetsCurrent` |
+> | `ivst` short-term investments | instant | `ShortTermInvestments`, `MarketableSecuritiesCurrent`, `AvailableForSaleSecuritiesDebtSecuritiesCurrent` |
+> | `ivao` long-term investments | instant | `LongTermInvestments`, `EquityMethodInvestments`, `OtherLongTermInvestments` |
+> | `ppegt` gross PP&E | instant | `PropertyPlantAndEquipmentGross` (often only in the notes, so expect low coverage; Module 9 decides whether to substitute `ppent`) |
+> | `ap` accounts payable | instant | `AccountsPayableCurrent`, `AccountsPayableTradeCurrent`, `AccountsPayableAndAccruedLiabilitiesCurrent` (the last is broader than trade payables; record when it's used) |
+> | `dlc` current debt | instant | `DebtCurrent`; if absent, the sum of `LongTermDebtCurrent` and `ShortTermBorrowings`, whichever are present |
+> | `txp` income taxes payable | instant | `AccruedIncomeTaxesCurrent`, `TaxesPayableCurrent` |
+> | `lct` current liabilities | instant | `LiabilitiesCurrent` |
+> | `dltt` long-term debt | instant | `LongTermDebtNoncurrent`, `LongTermDebtAndCapitalLeaseObligations`, `LongTermNotesPayable` |
+> | `ceq` common equity | instant | `StockholdersEquity` minus `pstk` |
+> | `re` retained earnings | instant | `RetainedEarningsAccumulatedDeficit` |
+> | `csho` shares outstanding | instant | `CommonStockSharesOutstanding` (unit `shares`, not `USD`: the one exception to step 2's unit filter) |
+> | `cogs` cost of sales | duration | `CostOfRevenue`, `CostOfGoodsAndServicesSold`, `CostOfGoodsSold`, `CostOfServices` |
+> | `dp` depreciation and amortization | duration | `DepreciationDepletionAndAmortization`, `DepreciationAndAmortization`, `DepreciationAmortizationAndAccretionNet`, `Depreciation` |
+> | `xint` interest expense | duration | `InterestExpense`, `InterestExpenseDebt`, `InterestExpenseNonoperating` |
+> | `txt` income taxes | duration | `IncomeTaxExpenseBenefit` |
+> | `ib` income before extraordinary items | duration | `IncomeLossFromContinuingOperations`; if absent, `NetIncomeLoss`, with `ib_from_ni = True` |
 >
-> 7. Missing-value policy: if `at` is present, set `rect`, `invt`, `pstk`, `sstk`, `dltis` (current and lag) to 0 when not found after trying every tag, and record which were filled in a string column `zero_filled`. Leave every other missing variable as NaN.
+> 7. Missing-value policy: if `at` is present, set `rect`, `invt`, `pstk`, `sstk`, `dltis`, `ivst`, `ivao`, `txp`, `dlc`, `dltt`, and `xint` (current and lag) to 0 when not found after trying every tag, and record which were filled in a string column `zero_filled`. Each is something a company may simply not have. Leave every other missing variable as NaN.
 >
 > 8. For panel 10-Ks with `isXBRL == 1` in `filings.parquet` and no `sub.txt` row in any quarter, fill the same variables from the filing's own XBRL, `Filing(...).xbrl()` (consolidated facts only, no dimensions; match its period dates to `report_date` and to one year earlier within a few days, because they aren't rounded to month-end the way `ddate` is). Set `fin_source = "xbrl"` on those rows and `"fsds"` everywhere else, and print how many you filled.
 >
@@ -370,7 +387,7 @@ Two checks, both cheap, both non-negotiable.
 - **Against the XBRL itself.** For five CIK-years picked at random, build the filing from the panel row (`Filing(cik=int(cik), company="", form="10-K", filing_date=..., accession_no=...)`), call `.xbrl()`, and compare total assets, revenue, and net income against your table. A filing's own XBRL is as first reported by construction, so any disagreement is a bug in your filters.
 - **Against the document.** For three of them, open the 10-K on EDGAR (`https://www.sec.gov/Archives/edgar/data/{int(cik)}/{accession without dashes}/{primary_document}`), find the balance sheet, and compare total assets, current and prior year. That takes ten minutes, and it's the habit that catches look-ahead bias before a referee does.
 
-The variables are not arbitrary. They're the inputs to the Dechow, Ge, Larson, and Sloan (2011) misstatement model as extended by Brown, Crowley, and Elliott, which Module 9 computes from this table: accruals built from the change in non-cash net operating assets, the change in receivables and inventory, soft assets, the change in cash sales, the change in return on assets, net financing, and whether the company raised capital.
+The variables are not arbitrary. Most of them are the raw financial items that Bao, Ke, Li, Yu, and Zhang (2020), the Module 9 paper, feed to their machine-learning model: every one of their 28 except the stock price, which isn't on EDGAR. The rest (net PP&E, pretax income, financing cash flow, and the lagged values) are what Module 9 needs for its benchmark, the Dechow, Ge, Larson, and Sloan (2011) ratio model: accruals built from the change in non-cash net operating assets, the change in receivables and inventory, soft assets, the change in cash sales, the change in return on assets, net financing, and whether the company raised capital.
 
 ## 7. Step 4 — Item 4.02 8-Ks
 
@@ -378,7 +395,7 @@ The variables are not arbitrary. They're the inputs to the Dechow, Ge, Larson, a
 
 Since August 23, 2004, a company must file an 8-K under **Item 4.02, "Non-Reliance on Previously Issued Financial Statements or a Related Audit Report or Completed Interim Review,"** within four business days of concluding, or being told by its auditor, that previously issued financial statements should no longer be relied on because of an error. In the literature these are the "Big R" restatements: errors serious enough that the old statements have to be withdrawn, not quietly fixed in the next filing. That makes Item 4.02 a clean, public, dated signal that a company's reporting went wrong, and that's the label Module 9 learns to predict.
 
-It's not the label Brown, Crowley, and Elliott used. They used SEC enforcement actions (AAERs) and restatements whose disclosures pointed to intentional misreporting. §8a builds a way to narrow your 4.02 events toward "intentional," and Module 9 discusses what the difference does to the comparison.
+It's not the label Bao et al. used. They used SEC enforcement actions (AAERs), which identify fraud, not error. §8a builds a way to narrow your 4.02 events toward "intentional," and Module 9 discusses what the difference does to the comparison.
 
 ### 7b. Find them — you already have them
 
@@ -423,7 +440,7 @@ The grouping rule is a judgment call, not a law of nature. Under it, the company
 
 ## 8. Step 5 — extract
 
-Two extraction jobs turn documents into columns: one on the 8-K sections (which fiscal years were declared unreliable), and one on the 10-Ks (the narrative text for Module 9's topic model).
+Two extraction jobs turn documents into columns: one on the 8-K sections (which fiscal years were declared unreliable), and one on the 10-Ks (the narrative text, for your own predictor in Module 9 Part B).
 
 ### 8a. Which fiscal years did each 4.02 declare unreliable?
 
@@ -443,7 +460,7 @@ Here's the decision this walkthrough uses, and you're free to argue for a differ
 
 Notice what that rule implies about timing. Hanger's February 2015 8-K withdrew quarters of fiscal 2014, so fiscal 2014 is restated. But Hanger's fiscal-2014 10-K hadn't been filed yet; it arrived in May 2017. That 10-K was written *after* the problem was public, it reports corrected numbers, and it discusses the restatement at length. It isn't the misreported document; it's the cleanup. This is common, not rare: a 4.02 about the first three quarters of a year often arrives weeks before that year's 10-K. Keep the label, but record the timing (`revealed_before_10k` in §9), because Module 9 has to leave those rows out.
 
-Then there's the question of *why*. Most 4.02s are honest errors, such as a lease-accounting mistake or a misclassified cash flow. A minority are something worse. Hennes, Leone, and Miller (2008) separate **irregularities** from errors using a few textual markers: the words "fraud" or "irregularity," or an investigation by the audit committee, the SEC, or the Department of Justice. That distinction is the closest you can get with public data to the intentional misreporting Brown, Crowley, and Elliott predict, and Module 9 uses it as a second, narrower label.
+Then there's the question of *why*. Most 4.02s are honest errors, such as a lease-accounting mistake or a misclassified cash flow. A minority are something worse. Hennes, Leone, and Miller (2008) separate **irregularities** from errors using a few textual markers: the words "fraud" or "irregularity," or an investigation by the audit committee, the SEC, or the Department of Justice. That distinction is the closest you can get with public data to the fraud that Bao et al. predict from enforcement actions, and Module 9 uses it as a second, narrower label.
 
 **One helper for dates.** Both extractors produce period-end dates (a quarter ended March 31, 2014; a year ended September 30, 2005), and each has to become a fiscal year. §5's rule is for fiscal *year-end* dates. Applied to a quarter-end, it puts Hanger's March 31, 2014 quarter in fiscal 2013. Write one function and use it everywhere:
 
@@ -478,19 +495,19 @@ Two details in that brief matter more than they look:
 
 Pick the extractor that wins, or combine them (for example, the LLM's answer, but only years that also appear in the text). Record the scores in your README. Then run it on every event, and write labels:
 
-> **Brief.** Write `src/build_labels.py`. For every event, run the chosen extractor over the saved section of the event's **first** filing (amendments sometimes widen the scope; if you want them, union the extracted years across the event's filings and say so). Produce one row per `(cik, fyear)` in `restated_fyears`, with `restated = 1`, `reveal_date` = the event's `first_filing_date`, and `irregularity`. If a CIK-year is hit by more than one event, keep the earliest `reveal_date`, set `irregularity = True` if any event says so, and store `irregularity_reveal_date`: the earliest `first_filing_date` among that CIK-year's events that flag an irregularity (null if none). Keep only `fyear` 2011–2021, and log any extracted year outside a plausible range. Write `data/interim/labels.parquet`.
+> **Brief.** Write `src/build_labels.py`. For every event, run the chosen extractor over the saved section of the event's **first** filing (amendments sometimes widen the scope; if you want them, union the extracted years across the event's filings and say so). Produce one row per `(cik, fyear)` in `restated_fyears`, with `restated = 1`, `reveal_date` = the event's `first_filing_date`, `irregularity`, and `event_ids` (the event's `event_id`). If a CIK-year is hit by more than one event, keep the earliest `reveal_date`, set `irregularity = True` if any event says so, list every event in `event_ids` (semicolon-separated; Module 9 uses them to check that no restatement is on both sides of a train/test split), and store `irregularity_reveal_date`: the earliest `first_filing_date` among that CIK-year's events that flag an irregularity (null if none). Keep only `fyear` 2011–2021, and log any extracted year outside a plausible range. Write `data/interim/labels.parquet`.
 
 `reveal_date` is the column that makes Module 9 honest. A model that scores fiscal-2016 10-Ks can only know about restatements announced before those filings started arriving; Module 9 sets that cutoff at June 30, 2016. Without `reveal_date`, there's no way to enforce it. `irregularity_reveal_date` does the same job for the narrower label: a year first disclosed as an honest error and only later tied to an investigation must not count as an irregularity before the investigation was public.
 
 ### 8b. The 10-K text
 
-Brown, Crowley, and Elliott fit their topic model on the **full 10-K**, not just the MD&A. Their argument is that what management chooses to discuss anywhere in the annual report is informative. Module 9 follows them.
+Module 9's replication (Part A) uses only the numbers. The text is for Part B, where you propose and test your own predictor of restatements, and many good ideas live in the words: what the 10-K discusses, how it changed from last year, what the risk factors warn about. Download the **full 10-K**, not just the MD&A, so that your Part B idea isn't limited by a choice made here.
 
 Scale is the first decision. Your panel has on the order of 76,000 CIK-years. Downloading every 10-K is days of transfer. You don't need all of them, and the reason is a useful fact about the metric Module 9 uses.
 
 The **AUC** (area under the ROC curve) measures how often a randomly chosen positive (restated) CIK-year gets a higher score than a randomly chosen negative one. It depends only on the distribution of scores *within* each class, not on how many of each class there are. So if you keep every positive CIK-year and a *random* sample of the negative ones, the AUC you measure is an unbiased estimate of the AUC on the full population. This is the case-control design, used in medicine and fraud research for exactly this reason.
 
-Three details keep it honest. **Sample CIK-years, not firms.** If you kept every year of every company that ever restated, you'd keep those companies' *clean* years at a higher rate than anyone else's, and restaters' clean years look riskier than a typical clean year. The negatives would no longer be a random draw, and the AUC would be biased, most for models built on persistent company traits, which is exactly what topics capture. **Record each row's sampling weight** (the inverse of its sampling probability). The unweighted AUC is unbiased only for the exact outcome you sampled on. Module 9 also uses a narrower outcome (irregularities) and training labels cut off by reveal date, so it passes these weights to every AUC and every model fit. Anything that depends on the base rate, such as a logistic regression's intercept or the precision at a cutoff, needs the weights too. **And keep a label-free subsample.** The `random20` flag marks a 20% draw made without looking at labels. Module 9 fits its topic model on those rows only, because a topic model fit on the full text sample would let *future* restatements decide which documents shape the topics.
+Three details keep it honest. **Sample CIK-years, not firms.** If you kept every year of every company that ever restated, you'd keep those companies' *clean* years at a higher rate than anyone else's, and restaters' clean years look riskier than a typical clean year. The negatives would no longer be a random draw, and the AUC would be biased, most for models built on persistent company traits, which is exactly what text measures tend to capture. **Record each row's sampling weight** (the inverse of its sampling probability). The unweighted AUC is unbiased only for the exact outcome you sampled on. Module 9 also uses a narrower outcome (irregularities) and training labels cut off by reveal date, so a text-based model there passes these weights to every AUC and every model fit. Anything that depends on the base rate, such as a logistic regression's intercept or the precision at a cutoff, needs the weights too. **And keep a label-free subsample.** The `random20` flag marks a 20% draw made without looking at labels. Anything you fit on the text *without* labels (a vocabulary, a topic model, a reduction of embeddings) must be fit on those rows only, because fitting it on the full text sample would let *future* restatements decide which documents shape it.
 
 > **Brief.** Write `src/sample_and_download_10k.py`.
 >
@@ -518,7 +535,7 @@ ls data/raw/tenk_text | wc -l
 uv run python -c "import gzip; t=gzip.open(next(__import__('pathlib').Path('data/raw/tenk_text').glob('*.gz')),'rt').read(); print(len(t.split()), t[:500])"
 ```
 
-Open two or three outputs and read the first page. A good one starts with the 10-K cover page ("UNITED STATES SECURITIES AND EXCHANGE COMMISSION … FORM 10-K") and runs 20,000–70,000 words. If the first 500 characters are a run of CIK numbers, `true`/`false` flags, and dates, the inline-XBRL header got through. Fix that before the full run, or it'll be the most frequent "topic" in Module 9.
+Open two or three outputs and read the first page. A good one starts with the 10-K cover page ("UNITED STATES SECURITIES AND EXCHANGE COMMISSION … FORM 10-K") and runs 20,000–70,000 words. If the first 500 characters are a run of CIK numbers, `true`/`false` flags, and dates, the inline-XBRL header got through. Fix that before the full run, or it will dominate any text measure you build in Module 9.
 
 Then launch the full run the same way as §5, and leave it:
 
@@ -531,7 +548,7 @@ It's the laptop version of what the optional Module 17 does with a grid schedule
 
 ## 9. Assemble and validate the panel
 
-> **Brief.** Write `src/build_panel.py`. Left-join `tenk_panel` ← `financials` on `(cik, fyear, accession)` ← `labels` on `(cik, fyear)`, filling `restated = 0` and `irregularity = False` where there's no label ← `text_sample` on `(cik, fyear)`, adding `sampled_as`, `w`, `random20`, and `text_path` where the text file exists. Add:
+> **Brief.** Write `src/build_panel.py`. Left-join `tenk_panel` ← `financials` on `(cik, fyear, accession)` ← `labels` on `(cik, fyear)` (bringing `event_ids`), filling `restated = 0` and `irregularity = False` where there's no label ← `text_sample` on `(cik, fyear)`, adding `sampled_as`, `w`, `random20`, and `text_path` where the text file exists. Add:
 >
 > - `revealed_before_10k = reveal_date <= filing_date`, a plain boolean: `False` on every unrestated row, where `reveal_date` is missing (see §8a). Don't leave those rows null.
 > - `blank_check = sic == "6770"` (SPACs; see §7b).

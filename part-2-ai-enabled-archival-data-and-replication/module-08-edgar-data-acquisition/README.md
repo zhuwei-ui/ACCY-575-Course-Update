@@ -8,7 +8,7 @@ Every public company's financial reporting passes through one place: the SEC's E
 
 The cost is that EDGAR is raw. Nobody has decided for you which filing is the "real" 10-K for a firm-year, which XBRL tag means revenue, or which fiscal years a restatement actually touched. This module is about making those decisions deliberately and writing them down, because in research, and in audit analytics, those decisions are where results come from.
 
-The dataset you build answers one question, and the next module asks it: **can you tell, from what a company files, that its financial statements will later have to be restated?** Module 9 puts a specific idea to work on this panel: that the topics a 10-K discusses help predict misreporting, beyond what the financial numbers already tell you. The idea, and the design that tests it honestly, come from Brown, Crowley, and Elliott (2020, *Journal of Accounting Research*).
+The dataset you build answers one question, and the next module asks it: **can you tell, from what a company files, that its financial statements will later have to be restated?** Module 9 first replicates a published answer on this panel: Bao, Ke, Li, Yu, and Zhang (2020, *Journal of Accounting Research*), who feed raw financial statement items to a machine-learning model and test it against the ratios experts chose. Then it asks for yours: your own idea for predicting restatements from EDGAR data, the 10-K text included.
 
 ## Goals
 
@@ -17,7 +17,7 @@ The dataset you build answers one question, and the next module asks it: **can y
 - Build a **CIK-year panel of 10-K filings**, and map each filing to the fiscal year it reports on (not the calendar year it was filed in).
 - Pull **key financial statement items** as they were *first reported* in that 10-K, from the SEC's Financial Statement Data Sets, and understand why the obvious routes return restated numbers instead.
 - Identify **Item 4.02 (non-reliance) 8-Ks**, the disclosure a company files when previously issued financial statements can no longer be relied on.
-- **Extract** two things from text: the fiscal periods each 4.02 8-K declares unreliable, which turns an event into CIK-year labels, and the narrative text of a case-control sample of 10-Ks (every restated CIK-year plus 20% of the rest, with sampling weights) for Module 9's topic model.
+- **Extract** two things from text: the fiscal periods each 4.02 8-K declares unreliable, which turns an event into CIK-year labels, and the narrative text of a case-control sample of 10-Ks (every restated CIK-year plus 20% of the rest, with sampling weights) for your own predictor in Module 9.
 - Validate the assembled panel with `pandera`, flag the cases that need judgment (restatements disclosed before the 10-K was filed, the 2021 SPAC wave, combined filings), and decide what belongs in Git.
 
 ## Going Deeper *(optional)*
@@ -30,7 +30,8 @@ The dataset you build answers one question, and the next module asks it: **can y
 - [EDGAR Application Programming Interfaces](https://www.sec.gov/search-filings/edgar-application-programming-interfaces) — SEC. The raw endpoints (`submissions`, `companyfacts`, `frames`) that edgartools calls for you, if you want to see what's underneath.
 - [Form 8-K instructions](https://www.sec.gov/files/form8-k.pdf) — SEC. Item 4.02's actual wording: what triggers it, and what the company must say.
 - Hennes, Leone, and Miller (2008), "The Importance of Distinguishing Errors from Irregularities in Restatement Research," *The Accounting Review* 83(6). The standard argument for why "restatement" is not one thing, and the basis for the irregularity flag in §8a.
-- Dechow, Ge, Larson, and Sloan (2011), "Predicting Material Accounting Misstatements," *Contemporary Accounting Research* 28(1). Where the financial variables you pull in §6 come from.
+- Bao, Ke, Li, Yu, and Zhang (2020), "Detecting Accounting Fraud in Publicly Traded U.S. Firms Using a Machine Learning Approach," *Journal of Accounting Research* 58(1). Where most of the raw financial items you pull in §6 come from.
+- Dechow, Ge, Larson, and Sloan (2011), "Predicting Material Accounting Misstatements," *Contemporary Accounting Research* 28(1). The ratio model that the remaining items in §6 feed.
 
 ## Materials
 
