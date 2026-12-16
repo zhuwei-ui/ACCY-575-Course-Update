@@ -31,7 +31,7 @@ The dataset you build answers one question, and the next module asks it: **can y
 - [Form 8-K instructions](https://www.sec.gov/files/form8-k.pdf) — SEC. Item 4.02's actual wording: what triggers it, and what the company must say.
 - Hennes, Leone, and Miller (2008), "The Importance of Distinguishing Errors from Irregularities in Restatement Research," *The Accounting Review* 83(6). The standard argument for why "restatement" is not one thing, and the basis for the irregularity flag in §8a.
 - Bao, Ke, Li, Yu, and Zhang (2020), "Detecting Accounting Fraud in Publicly Traded U.S. Firms Using a Machine Learning Approach," *Journal of Accounting Research* 58(1). Where most of the raw financial items you pull in §6 come from.
-- Dechow, Ge, Larson, and Sloan (2011), "Predicting Material Accounting Misstatements," *Contemporary Accounting Research* 28(1). The ratio model that the remaining items in §6 feed.
+- Dechow, Ge, Larson, and Sloan (2011), "Predicting Material Accounting Misstatements," *Contemporary Accounting Research* 28(1). Most of the paper's ratio benchmark comes from here; the items in §6 are what those ratios are built from.
 
 ## Materials
 
