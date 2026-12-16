@@ -6,8 +6,6 @@
 |---|---|
 | **Credit** | 3 hours |
 | **Term dates** | Jan 19, 2027 – May 5, 2027 |
-| **Section A** (CRN 66492) | MW 9:30 AM – 10:50 AM · 130 Wohlers Hall |
-| **Section I** (CRN 66493) | MW 11:00 AM – 12:20 PM · 226 Wohlers Hall |
 | **Instructor** | Wei Zhu |
 | **Office hours** | *TBD* |
 | **Prerequisite** | ACCY 570 |
@@ -23,7 +21,7 @@ The course teaches you how to do real data analysis on real accounting and finan
 The semester has five parts — three required, plus two optional ones for students who want to go further:
 
 - **Part 1 (Modules 1–7) — AI-Assisted Reproducible Workflows.** You learn to set up and run a professional-grade analytical project: VS Code, `uv`, Git/GitHub, project structure, secrets handling, data validation, and AI-assisted coding. Your deliverable is a reproducible GitHub repository, not a Jupyter notebook.
-- **Part 2 (Modules 8–9) — AI-Enabled Archival Data and Replication.** You build a research dataset straight from the SEC's EDGAR system: a CIK-year panel of 10-K filings, financial statement items from XBRL *as first reported*, Item 4.02 restatement disclosures, and the text of both, with a coding agent doing the implementation from your briefs. Then you use it to implement an idea from a published *Journal of Accounting Research* paper: that the topics a 10-K discusses help predict misreporting, beyond what the financial numbers show.
+- **Part 2 (Modules 8–9) — AI-Enabled Archival Data and Replication.** You build a research dataset straight from the SEC's EDGAR system: a CIK-year panel of 10-K filings, financial statement items from XBRL *as first reported*, Item 4.02 restatement disclosures, and the text of both, with a coding agent doing the implementation from your briefs. Then you use it twice: first to replicate a published *Journal of Accounting Research* design, a machine-learning model on raw financial statement data versus the ratios experts chose, for predicting restatements; then to propose, test, and present your own idea for predicting restatements from EDGAR data.
 - **Part 3 (Modules 10–16) — Accounting Analytics Cases.** Seven cases, each a self-contained engagement: a purchasing-card internal audit, a differential analysis of a travel program, a relational database for financial reporting, earnings-call text analytics, a tax migration case, an advisory case on Chicago taxi data, and the PwC case. Case materials and requirements are on Canvas.
 - **Part 4 (Optional, Modules 17–25) — Agentic AI Methods and Pipelines.** A self-paced extension: build a Compustat + 10-K MD&A panel on WRDS, then apply one modern method per module (OLS baseline, gradient-boosted trees, BERT, LLM zero-shot, retrieval-augmented generation, OCR, a full agent pipeline, autonomous research agents). It runs on a WRDS class account that expires when the term ends, so take it alongside Part 3.
 - **Part 5 (Optional, Modules 26–28) — Capstone Engagements.** Three open-ended engagements (managerial accounting, financial communications, and an advisory capstone) with a mandate and no prescribed method. They build on the Part 4 panel.
@@ -91,7 +89,7 @@ Module 8 builds one panel, and Module 9 uses it. The panel is one row per **CIK-
 | Module | Topic | Focus |
 |------|-------|-------|
 | 8 | EDGAR data acquisition: 10-K CIK-year panel; XBRL financials as first reported; Item 4.02 restatement 8-Ks; extracting restated periods (regex vs. LLM, against a hand-labeled gold set) and 10-K text | edgartools, SEC Financial Statement Data Sets, `pandera`, Anthropic API |
-| 9 | Financial, style, and rolling-window LDA topic predictors of restatements, evaluated out of sample, following Brown, Crowley & Elliott (2020, *JAR*) | `scikit-learn` LDA and logistic regression, pooled AUC, cluster bootstrap |
+| 9 | **Part A:** machine learning on raw XBRL financials vs. a ratio benchmark for predicting restatements, evaluated out of sample, following Bao, Ke, Li, Yu & Zhang (2020, *JAR*). **Part B:** your own EDGAR-based predictor of restatements: proposal, test, and memo | `imbalanced-learn` RUSBoost, `scikit-learn` logistic regression, AUC and NDCG@1%, cluster bootstrap |
 
 ### Part 3 — Accounting Analytics Cases
 
