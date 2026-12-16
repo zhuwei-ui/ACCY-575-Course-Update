@@ -30,10 +30,9 @@ If you do everything in this module's [walkthrough](walkthrough.md), you'll end 
 
 ## Also this week
 
-- **Python review** — a pandas refresher notebook (dates, `groupby`, aggregation) that checks itself as you go.
 - **Information slide** — an optional "introduce yourself" slide.
 
-Both are on **Canvas**, and both are submitted there. Don't commit either one to any repository: your completed notebook holds your own answers, and your slide holds your photo and personal details.
+It's on **Canvas**, and it's submitted there. Don't commit it to any repository: your slide holds your photo and personal details.
 
 ## Materials
 
