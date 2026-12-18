@@ -51,7 +51,7 @@ Module 17 produces `data/raw/mdna.parquet` at the **filing level** — one row p
 >     columns (gvkey, fyear, paragraph_id, paragraph_text)."""
 > ```
 >
-> Then run it over `data/raw/mdna.parquet` and save the result to `data/interim/mdna_paragraphs.parquet`. Print the paragraph count and the median paragraph length.
+> Then run it over `data/raw/mdna.parquet` and save the result to `data/interim/mdna_paragraphs.parquet`. Print the paragraph count and the median paragraph length. Record it with Module 17's `qa.py`, pipeline `m21`, as step `paragraphs`, key `(gvkey, fyear, paragraph_id)`, with the number of paragraphs dropped for being under `min_chars` as a drop reason. Its distribution of paragraph lengths is the sanity check below, written down.
 
 Sanity-check the output before moving on. If the median paragraph is 40 characters you split on the wrong boundary; if you got roughly one paragraph per filing, the source text uses single newlines and `\n\n` never matched. Both are five-minute fixes now and a corrupted eval set later.
 
@@ -126,7 +126,7 @@ Then, once and only once, score the **final** set with the rubric you've settled
 
 If you cleared it, label the corpus and ask the real question. Passing the gate means the labels are trustworthy; it doesn't mean they're *useful*. That's separate, and it's the one Part 4 keeps asking: does this new signal add predictive power over what you already had?
 
-> **Brief.** In the same notebook, run `classify_paragraphs` over every paragraph in `data/interim/mdna_paragraphs.parquet` and save the per-paragraph labels to `data/interim/mdna_classes.parquet` with columns `(gvkey, fyear, paragraph_id, label)`. Then aggregate back to firm-year level by computing the share of paragraphs in each class for each `(gvkey, fyear)` — five new columns: `share_regulatory`, `share_operational`, `share_financial`, `share_macroeconomic`, `share_other`. Re-run the **Module 19 GBM** with those five columns appended to the original feature set. Report both models on the same test split.
+> **Brief.** In the same notebook, run `classify_paragraphs` over every paragraph in `data/interim/mdna_paragraphs.parquet` and save the per-paragraph labels to `data/interim/mdna_classes.parquet` with columns `(gvkey, fyear, paragraph_id, label)`. Record the labels as step `labels`, key `(gvkey, fyear, paragraph_id)`, with `rows_in` the paragraphs and any paragraph the model failed to label as a drop reason. Then aggregate back to firm-year level by computing the share of paragraphs in each class for each `(gvkey, fyear)` — five new columns: `share_regulatory`, `share_operational`, `share_financial`, `share_macroeconomic`, `share_other` — and join them to the model frame with `report.merge(..., validate="one_to_one")`. Commit `reports/m21/report.md`. Re-run the **Module 19 GBM** with those five columns appended to the original feature set. Report both models on the same test split.
 
 The headline cell is the comparison:
 

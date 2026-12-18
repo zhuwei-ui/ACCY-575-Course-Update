@@ -19,6 +19,7 @@ The dataset you build answers one question, and the next module asks it: **can y
 - Identify **Item 4.02 (non-reliance) 8-Ks**, the disclosure a company files when previously issued financial statements can no longer be relied on.
 - **Extract** two things from text: the fiscal periods each 4.02 8-K declares unreliable, which turns an event into CIK-year labels, and the narrative text of a case-control sample of 10-Ks (every restated CIK-year plus 20% of the rest, with sampling weights) for your own predictor in Module 9.
 - Validate the assembled panel with `pandera`, flag the cases that need judgment (restatements disclosed before the 10-K was filed, the 2021 SPAC wave, combined filings), and decide what belongs in Git.
+- Make every step of the build report on itself, follow a fixed sample of companies through every intermediate file, and stop to verify at three checkpoints, each before a step that is expensive to redo.
 
 ## Going Deeper *(optional)*
 

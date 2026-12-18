@@ -80,6 +80,9 @@ This is the exam. The brief should fit on one screen. It should specify:
 - `data/raw/fundamentals.parquet` — Compustat fundamentals 2010–2024 (M17).
 - `data/raw/mdna.parquet` — MD&A text, joined on (gvkey, fyear).
 - Validation: `src/schema.py`. Run it as the first step of your pipeline.
+- Quality report: record every step of the pipeline with `src/qa.py` (Module 17), under
+  the pipeline name `m24`: every load, filter, join, and the final model frame, with a
+  reason for every dropped row and `validate=` on every join.
 
 ## Method
 [Either: pick a method you specify, e.g., "OLS with industry FE per Module 18 spec, plus
@@ -94,6 +97,7 @@ This is the exam. The brief should fit on one screen. It should specify:
   caveats. One page max. Written for a manager, not a grader.
 - `tests/test_pipeline.py` — at minimum, a test that the entry point runs end-to-end on
   a synthetic 50-row fixture without errors.
+- `reports/m24/report.md` — the quality report, committed.
 
 ## Constraints
 - Do not modify Modules 17–23 code. Import from there if needed.
@@ -101,13 +105,18 @@ This is the exam. The brief should fit on one screen. It should specify:
 - Do not auto-merge or auto-push. Stop and surface a PR description for me to review.
 - If you find evidence of leakage or a fundamental sample-selection problem, stop and
   write up the problem rather than working around it.
+- If a `qa.py` check stops the build, stop and show me the failing step. Never change a
+  key, a `validate=`, or a drop rule just to make a check pass.
 - Cost ceiling: $20 in API calls. If you'd exceed it, stop and tell me.
 
 ## What "done" looks like
 - `uv run python -m src.run_analysis` produces `results/m22/results.md` from scratch.
 - `uv run pytest` is green.
+- `reports/m24/report.md` has a section for every step, and every dropped row has a reason.
 - The PR description names the headline answer in one sentence.
 ```
+
+The quality report is what lets you check the agent's *data* work, not just its code. An agent asked to build a pipeline will join, filter, and drop rows on its own judgment, and it will summarize what it did in confident prose. The report is the record of what it actually did: read it before you read anything the agent says about its own work.
 
 The constraints section is doing most of the work. An agent left without "do not auto-push" will sometimes auto-push. An agent left without a cost ceiling will sometimes burn \$200 fine-tuning a model the brief never asked for. These are the sharp edges of agent-driven workflows; the brief is where you blunt them.
 
@@ -140,11 +149,15 @@ uv run python -m src.run_analysis
 uv run pytest
 ```
 
+Then run `git diff reports/` in the fresh clone. The run rewrote `reports/m24/report.md`, and it should come out identical to the committed one: same rows, same drops, same join counts. If any number moved, the pipeline isn't deterministic, or it depended on something in your working copy that the clone doesn't have, and the headline number can't be trusted until you know which.
+
 If it doesn't run cleanly on the fresh clone, the agent shipped something that depends on your local state. Half-cached intermediate files, a hardcoded path, a forgotten `uv add`. Fix it on the branch. This is the most common place agentic pipelines fail; budget time for it.
 
 ## 8. Read the results.md as a manager would
 
 Print it. Read it on paper if you can. You're playing the role of a senior who is about to sign their name to this work.
+
+Read `reports/m24/report.md` first. Every number in `results.md` rests on the sample the report describes: how many firm-years went in, what was dropped and why, what each join matched. A headline that's right about the model but wrong about the sample is still wrong.
 
 Does the headline answer the question that was asked? Are the caveats honest, or are they minimizing real problems? Could a non-coder reader follow the logic? Is there a number anywhere you can't trace back to the data?
 
@@ -186,7 +199,7 @@ Fix anything off. When clean, squash-merge into `main`.
 ## You're done if…
 
 - [ ] `feature/m22-agent` is merged into `main`.
-- [ ] `uv run python -m src.run_analysis` runs end-to-end on a fresh clone.
+- [ ] `uv run python -m src.run_analysis` runs end-to-end on a fresh clone, and leaves `reports/m24/report.md` unchanged.
 - [ ] `results/m22/results.md` exists, fits on one page, and answers the question.
 - [ ] You intervened at least once during the agent run and noted the intervention in the PR description.
 - [ ] The PR description, the brief in `docs/m22-brief.md`, and `results/m22/results.md` together let a senior trust this work without re-running it themselves.

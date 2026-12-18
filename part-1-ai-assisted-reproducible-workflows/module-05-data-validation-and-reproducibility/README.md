@@ -16,6 +16,7 @@ By the end of this module you will have asserts and a `pandera` schema guarding 
 - Write `assert`-based and schema-based checks on incoming data.
 - Use random seeds and deterministic ordering so your results are reproducible run-to-run.
 - Use `pytest` to run a basic test suite on your analysis functions.
+- Keep a record of what each step of a data build did (rows in and out, the reason for every dropped row, what identifies a row), and let it stop the build when a key repeats or a join adds rows it shouldn't.
 
 ## Going Deeper *(optional)*
 

@@ -70,7 +70,7 @@ The brief:
 > Then `notebooks/m18-bert.ipynb`:
 >
 > 1. Loads `data/raw/mdna.parquet` (the textual companion from Module 17, with columns `gvkey`, `fyear`, `cik`, `fdate`, `mdna_text`, `char_count`) and `data/raw/fundamentals.parquet`.
-> 2. Joins on `(gvkey, fyear)`. Dropping rows with missing `mdna_text` is fine; note how many you drop.
+> 2. Joins on `(gvkey, fyear)` with Module 17's `qa.py` (`report.merge(..., validate="one_to_one")`, pipeline `m20`), so a firm-year that appears twice on either side stops the join instead of being counted twice. Dropping rows with missing `mdna_text` is fine; record them as a drop reason in the next `report.step`, and commit `reports/m20/report.md`.
 > 3. Calls `encode_documents(df["mdna_text"].tolist())` on the `mdna_text` column. Saves the resulting array to `data/interim/mdna_embeddings.npy`, aligned row-by-row with the joined dataframe (save the index alongside so a later module can re-join).
 > 4. Re-runs the **Module 19 GBM** with the 768 embedding columns appended to the original feature set. Reports test RMSE / R² with and without text features.
 > 5. Stores the comparison table in `results/m18/`.
