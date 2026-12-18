@@ -19,6 +19,7 @@ This is the only logistical module in Part 4. The seven modules that follow it (
 - Install an SSH key on the WRDS Cloud and set up a multiplexed connection your agent can run commands through, without moving your editor onto a process-capped shared server.
 - Configure local Python access to WRDS via `~/.pgpass`.
 - Brief an agent to write two pulls — Compustat fundamentals locally, 10-K MD&A text on the cloud — and validate both with `pandera`.
+- Make every step of both pulls report on itself: a committed quality report of what each step did to the data, and an audit trail that follows a fixed, size-stratified sample of firms through every intermediate dataset, so you can verify a pipeline whose data never leaves the server.
 - Submit the heavy 10-K parsing to the WRDS compute grid as a Grid Engine array job, monitor it with `qstat`/`qacct`, and `rsync` the result back.
 - Place code and data on the right filesystems: a 10 GB backed-up home for source, a shared 500 GB scratch space for outputs.
 - Keep one authoritative Git working tree on your laptop, syncing code out and results back rather than committing from two machines.
