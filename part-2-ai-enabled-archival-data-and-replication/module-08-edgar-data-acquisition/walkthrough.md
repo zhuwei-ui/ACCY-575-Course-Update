@@ -35,11 +35,11 @@ rm main.py
 Mirror the Part 1 layout from Module 4, with one extra data tier:
 
 ```bash
-mkdir -p data/raw data/interim data/final data/labels src tests notebooks logs
+mkdir -p data/raw data/interim data/final data/labels data/audit src tests notebooks logs reports
 touch src/__init__.py tests/__init__.py .env
 ```
 
-`data/raw/` holds what EDGAR sent you, byte for byte, including edgartools' download cache. `data/interim/` holds anything you derived from it. `data/final/` holds the one panel Module 9 reads. Keeping them apart means that when something looks wrong in `final/`, you can walk back one tier at a time to where it went wrong. `data/labels/` holds the one small hand-made file you *will* commit (§8a). `tests/__init__.py` is there for the Module 5 reason: without it, `uv run pytest` can't import `src`.
+`data/raw/` holds what EDGAR sent you, byte for byte, including edgartools' download cache. `data/interim/` holds anything you derived from it. `data/final/` holds the one panel Module 9 reads. Keeping them apart means that when something looks wrong in `final/`, you can walk back one tier at a time to where it went wrong. `data/labels/` holds the one small hand-made file you *will* commit (§8a). `data/audit/` holds the audit companies' rows, traced through every step (§3c), and `reports/` holds the report on what each step did, which you also commit. `tests/__init__.py` is there for the Module 5 reason: without it, `uv run pytest` can't import `src`.
 
 Replace `.gitignore` with:
 
@@ -166,11 +166,49 @@ edgartools has many convenient functions, and some of them quietly give you the 
 
 Every line of that file is there because a real test run hit the problem. The bullet about financial statement numbers matters most, and §6 shows why.
 
+### 3c. A report for every step, and three checkpoints
+
+This module builds the panel in seven scripts, one after another, and each one reads what the last one wrote. When the final panel is wrong, the question is which script made it wrong, and a check on the final panel can't tell you. So you'll use Module 5's idea, grown up for a pipeline: every script records what it did to the data, and you stop and verify three times along the way.
+
+**The report.** Every step records, in `reports/data_report.md`:
+
+- **The unit of observation:** the columns that should identify a row, the number of rows, and the number of distinct values of those columns.
+- **Rows in, rows out,** and the rows dropped, by reason.
+- **Joins:** for every join, how many rows matched, and how many were on the left side only or the right side only.
+- **Missing values** in every column.
+- **Distributions:** for each numeric column, the 1st, 5th, 25th, 50th, 75th, 95th, and 99th percentiles, and the share of zeros.
+- **Coverage:** rows by fiscal year.
+
+As in Module 5, two problems stop the build instead of just being recorded: a key that doesn't identify rows uniquely, and a join that adds rows it shouldn't. Rows that disappear without a stated reason stop it too. Everything else is for you to read. The report is committed, so from the second run on, `git diff reports/` shows exactly which numbers a change moved.
+
+**The audit sample.** About 10 companies, drawn once with a fixed seed, whose rows you follow through every intermediate file. They're drawn from the whole filing universe (§4), not from the finished panel, because a company wrongly dropped at an early step never reaches the panel to be noticed. You draw them at the first checkpoint, once §6 has given you each company's size. EDGAR is public, so the list of sampled CIKs is committed along with the report.
+
+**Three checkpoints.** Each comes just before a step that is expensive to redo, and each is marked where it falls in the walkthrough. Don't go past one until you've done it.
+
+| | After | Before | Why here |
+|---|---|---|---|
+| **Checkpoint 1** | §6, the financials | §7, the 4.02s | Everything later is joined to the 10-K panel and its numbers. |
+| **Checkpoint 2** | §8a, the labels | §8b, the 10-K download | The text sample is drawn *on the labels*. A label error found after the overnight download means redrawing the sample and downloading again. |
+| **Checkpoint 3** | §9, the panel | §10, the commit, and Module 9 | It's the last look before Module 9 builds a model on the panel. |
+
+> **Brief.** Write `src/qa.py`, a library every script in §4–§9 calls.
+>
+> - `step(name, df, key, rows_in=None, dropped=None, notes=None)` records one step. **Raise** if `df` has duplicate values of `key`, or if `rows_in` is given and `rows_in − sum(dropped.values()) != len(df)`. `dropped` maps a reason to a row count; `notes` maps a label to any other count worth recording (for example, sections that needed a fix). Record everything in the list above. Write the record to `reports/steps/{name}.json`, and then rebuild `reports/data_report.md` from every file in `reports/steps/`, ordered by a `STEPS` list in `qa.py` that names the steps in pipeline order. Use fixed formatting (columns in a fixed order, a fixed number of decimals) so that `git diff` shows only real changes.
+> - `merge(name, left, right, on, how, validate)` wraps `pd.merge(..., indicator=True, validate=validate)`, so that a join that fans out raises instead of silently adding rows; it records the matched, left-only, and right-only counts and returns the merged frame without the indicator column.
+> - `draw_audit_sample(seed=575)`, used at checkpoint 1. Its population is every CIK in `data/interim/tenk_index.parquet`. Draw, in this order and without repeats: 3 CIKs that filed at least one Item 4.02 8-K in the window (from `filings.parquet`, as in §7b); 2 CIKs with no row in `financials.parquet`; and 1 each from the small, medium, and large thirds of the rest, by the median of `at` across the company's rows. Add Apple (CIK 320193) and Hanger, Inc. (look up its CIK), the two companies this walkthrough follows. Write `reports/audit_ciks.csv` with `cik` and `stratum`.
+> - `extremes(df, cols, share=0.01)` returns the rows in the top and bottom 1% of each column, labeled with the column and the tail.
+>
+> Write `src/audit_trace.py`, which reads `reports/audit_ciks.csv` and, for each intermediate file that exists so far (`tenk_index`, `filings`, `tenk_panel`, `financials`, `events_402`, `labels`, `text_sample`, and the final `panel`), writes the audit CIKs' rows to `data/audit/{file}.parquet`. Every intermediate is already saved to disk, so tracing is just a filter; run it at every checkpoint.
+>
+> Write `tests/test_qa.py` on made-up data: a duplicate key raises; a fan-out merge raises; drops that don't add up raise.
+
+Then each brief below ends the same way: record its steps with `qa.step` and `qa.merge`. The briefs say which steps and which keys.
+
 ## 4. Step 1 — the filing universe
 
 EDGAR publishes an index of every filing ever made, one file per quarter. edgartools reads it for you:
 
-> **Brief.** Write `src/build_universe.py`. For every quarter from 2011 Q1 through 2023 Q4, call `get_filings(year=y, quarter=q, form=["10-K", "10-K/A"]).to_pandas()` and concatenate. Keep `cik` as a string. Write `data/interim/tenk_index.parquet` with columns `(cik, company, form, filing_date, accession_number)`. Print counts by form and filing year.
+> **Brief.** Write `src/build_universe.py`. For every quarter from 2011 Q1 through 2023 Q4, call `get_filings(year=y, quarter=q, form=["10-K", "10-K/A"]).to_pandas()` and concatenate. Keep `cik` as a string. Write `data/interim/tenk_index.parquet` with columns `(cik, company, form, filing_date, accession_number)`. Print counts by form and filing year. Record it with `qa.step("universe", ..., key=["cik", "accession_number"])`.
 
 That's one request per quarter. Now check it against these numbers for filings made during calendar 2016. If yours differ, something is wrong:
 
@@ -207,6 +245,8 @@ One detail the library takes care of is worth knowing, because hand-rolled versi
 > 8. Add a boolean `combined`: true when the same accession appears under more than one CIK in your panel.
 >
 > Write `data/interim/tenk_panel.parquet` with columns `(cik, fyear, report_date, filing_date, accession, primary_document, sic, n_amendments, combined)`. Print rows per `fyear`, the number of duplicates dropped, and the number of `combined` rows.
+>
+> Record two steps: `filings` (key `(cik, accession_number)`, with the number of CIKs that failed in `notes`), and `tenk_panel` (key `(cik, fyear)`), with `rows_in` the rows of `filings` and the drops by reason: not an original 10-K; asset-backed issuer; `fyear` outside 2011–2021; a later original for the same `(cik, fyear)`. Put the number of `combined` rows in `notes`.
 
 This is the longest download in the module: one request per company, around 16,000 companies. At 5 requests per second that's about an hour. Test with `--limit 50`, then run the whole thing in the background and let it finish:
 
@@ -373,6 +413,8 @@ So "not found" must not silently become 0, and it must not silently become NaN e
 > 8. For panel 10-Ks with `isXBRL == 1` in `filings.parquet` and no `sub.txt` row in any quarter, fill the same variables from the filing's own XBRL, `Filing(...).xbrl()` (consolidated facts only, no dimensions; match its period dates to `report_date` and to one year earlier within a few days, because they aren't rounded to month-end the way `ddate` is). Set `fin_source = "xbrl"` on those rows and `"fsds"` everywhere else, and print how many you filled.
 >
 > Write `data/interim/financials.parquet` keyed by `(cik, fyear, accession)`. Print coverage (share non-missing, **before** zero-filling) for every variable, overall and by `fyear`, and the number of panel 10-Ks with no row at all in the data sets.
+>
+> Record two steps, so the report shows what zero-filling did: `financials_before_fill` and `financials`, both keyed by `(cik, fyear, accession)`. In `notes`, record the panel 10-Ks with no row in any quarter's data sets, and how many of those step 8 filled from the filing's own XBRL.
 
 Read the misses before you try to fix them. A 10-K can be missing from the data sets entirely: a filing made without XBRL (not only small companies in fiscal 2011: every year has some, among them business development companies, blank-check shells, royalty trusts, and delinquent filers catching up on old years), a combined filing's subsidiaries, or a company whose XBRL came in a separate amendment. That last case is a real question about what "as first reported" should mean: Hanger's fiscal-2012 10-K was filed without XBRL, and its numbers arrived in a 10-K/A the next day. Decide how you'll treat that, and write the decision down.
 
@@ -380,12 +422,21 @@ The data sets also have a hole of their own. `2016q3.zip` holds almost nothing f
 
 ### 6d. Check it against the filings
 
-Two checks, both cheap, both non-negotiable.
+Two checks, both cheap, both non-negotiable. You run them at checkpoint 1 below, on the audit companies, rather than on rows picked at random: the audit sample is drawn to include small filers and filers missing from the data sets, which is where the filters go wrong.
 
-- **Against the XBRL itself.** For five CIK-years picked at random, build the filing from the panel row (`Filing(cik=int(cik), company="", form="10-K", filing_date=..., accession_no=...)`), call `.xbrl()`, and compare total assets, revenue, and net income against your table. A filing's own XBRL is as first reported by construction, so any disagreement is a bug in your filters.
-- **Against the document.** For three of them, open the 10-K on EDGAR (`https://www.sec.gov/Archives/edgar/data/{int(cik)}/{accession without dashes}/{primary_document}`), find the balance sheet, and compare total assets, current and prior year. That takes ten minutes, and it's the habit that catches look-ahead bias before a referee does.
+- **Against the XBRL itself.** For every panel 10-K of the audit companies, build the filing from the panel row (`Filing(cik=int(cik), company="", form="10-K", filing_date=..., accession_no=...)`), call `.xbrl()`, and compare total assets, revenue, and net income against your table. A filing's own XBRL is as first reported by construction, so any disagreement is a bug in your filters.
+- **Against the document.** For Apple and Hanger, open one 10-K each on EDGAR (`https://www.sec.gov/Archives/edgar/data/{int(cik)}/{accession without dashes}/{primary_document}`), find the balance sheet, and compare total assets, current and prior year. That takes ten minutes, and it's the habit that catches look-ahead bias before a referee does.
 
 The variables are not arbitrary. They are the raw financial items that Bao, Ke, Li, Yu, and Zhang (2020), the Module 9 paper, feed to their machine-learning model: every one of their 28 except the stock price, which isn't on EDGAR, with net PP&E standing in for gross. The lagged values are what Module 9 needs for the paper's benchmark, 14 ratios mostly from Dechow, Ge, Larson, and Sloan (2011): accruals, the change in receivables and inventory, soft assets, the changes in cash sales, cash margin, return on assets, and free cash flow, whether the company raised capital, and a few more. Every one of those ratios is built from these same items, which is the point of the paper's comparison.
+
+> **Checkpoint 1 — stop and verify before you go on.** Don't start §7 yet. Everything after this point is joined to the 10-K panel and its numbers, so an error here spreads into every later file.
+>
+> 1. **Draw the audit sample, and trace it.** `uv run python -c "from src.qa import draw_audit_sample; draw_audit_sample()"`, then `uv run python -m src.audit_trace`. Commit `reports/audit_ciks.csv` now, before you look at any results, so the sample can't drift.
+> 2. **Read the report** for `universe`, `filings`, `tenk_panel`, `financials_before_fill`, and `financials`. Where does the data shrink, and would you defend every drop reason? Which variables are missing most, and in which years? What did zero-filling change? Does any percentile look off? A units error shows up as a jump of a factor of a thousand or a million.
+> 3. **Follow each audit company** through `tenk_index`, `filings`, `tenk_panel`, and `financials`. Where one stops appearing, find the step's reason in the report and check that it's true for this company: an asset-backed issuer, a fiscal year outside the window, a 10-K missing from the data sets.
+> 4. **Run §6d's two checks on the audit companies**: every panel 10-K against its own XBRL, and one 10-K each for Apple and Hanger against the balance sheet in the document. They should match exactly.
+>
+> Start `reports/AUDIT.md`: a table with one row per audit company and one column per checkpoint, filled in with `OK` or a short note on the problem (`dropped at tenk_panel: fiscal year 2024 outside window, correct`). Below the table, list every problem you found and what you changed. If you changed anything, re-run from the script that caused it, and do the checkpoint again.
 
 ## 7. Step 4 — Item 4.02 8-Ks
 
@@ -432,7 +483,7 @@ One restatement often produces several filings: the original 4.02 8-K and one or
 > 3. For **every** filing in each event, build it from its row (`Filing(cik=int(cik), company="", form=..., filing_date=..., accession_no=...)`) and take `.obj()["Item 4.02"]`. When the parser finds no Item 4.02 heading, this returns `None` (with a `FutureWarning`), not an empty string, so test it with `if not section`. Apply step 4, then save the text to `data/raw/402_sections/{accession}.txt`. Skip files that already exist, and log failures.
 > 4. Clean up the two ways the section can come back wrong. If it's **empty or `None`** (a few filings title the section "4.02 Non-Reliance" without the word "Item"), fall back to the filing's full text (`.obj().text()`, which reuses the download) and search for the title (`4\.02\s*[.:\s–—-]*Non-?\s?Reliance`, case-insensitive). If it **runs on** into a later item's heading (`Item 9.01 Financial Statements and Exhibits`, matched at the start of a line with `\s+` between words, because some headings break across lines) or the `SIGNATURE` block, cut it there. Don't cut at mere mentions such as "the risk factor set forth below in Item 8.01 of this Form 8-K." Log both cases.
 >
-> Write `data/interim/events_402.parquet`. Print the number of events per year and the number of sections that needed each fix.
+> Write `data/interim/events_402.parquet`. Print the number of events per year and the number of sections that needed each fix. Record it as step `events_402`, key `(cik, event_id)`, with the number of 4.02 filings in `notes` along with the number of sections that needed each fix, and the failures as drops.
 
 The grouping rule is a judgment call, not a law of nature. Under it, the company above becomes two events, because its second filing is an original 8-K. Some companies take longer than a year to finish a restatement, and some file a fresh 8-K rather than an amendment when the scope grows. Look at a handful of CIKs with more than one event, read the filings, and decide whether they're really separate problems. If you change the rule, write down why.
 
@@ -493,9 +544,17 @@ Two details in that brief matter more than they look:
 
 Pick the extractor that wins, or combine them (for example, the LLM's answer, but only years that also appear in the text). Record the scores in your README. Then run it on every event, and write labels:
 
-> **Brief.** Write `src/build_labels.py`. For every event, run the chosen extractor over the saved section of the event's **first** filing (amendments sometimes widen the scope; if you want them, union the extracted years across the event's filings and say so). Produce one row per `(cik, fyear)` in `restated_fyears`, with `restated = 1`, `reveal_date` = the event's `first_filing_date`, `irregularity`, and `event_ids` (the event's `event_id`). If a CIK-year is hit by more than one event, keep the earliest `reveal_date`, set `irregularity = True` if any event says so, list every event in `event_ids` (semicolon-separated; Module 9 uses them to check that no restatement is on both sides of a train/test split), and store `irregularity_reveal_date`: the earliest `first_filing_date` among that CIK-year's events that flag an irregularity (null if none). Keep only `fyear` 2011–2021, and log any extracted year outside a plausible range. Write `data/interim/labels.parquet`.
+> **Brief.** Write `src/build_labels.py`. For every event, run the chosen extractor over the saved section of the event's **first** filing (amendments sometimes widen the scope; if you want them, union the extracted years across the event's filings and say so). Produce one row per `(cik, fyear)` in `restated_fyears`, with `restated = 1`, `reveal_date` = the event's `first_filing_date`, `irregularity`, and `event_ids` (the event's `event_id`). If a CIK-year is hit by more than one event, keep the earliest `reveal_date`, set `irregularity = True` if any event says so, list every event in `event_ids` (semicolon-separated; Module 9 uses them to check that no restatement is on both sides of a train/test split), and store `irregularity_reveal_date`: the earliest `first_filing_date` among that CIK-year's events that flag an irregularity (null if none). Keep only `fyear` 2011–2021, and log any extracted year outside a plausible range. Write `data/interim/labels.parquet`. Record it as step `labels`, key `(cik, fyear)`, with `rows_in` the CIK-years extracted and the drops by reason (outside 2011–2021; implausible), and the events that produced no year at all in `notes`.
 
 `reveal_date` is the column that makes Module 9 honest. A model that scores fiscal-2016 10-Ks can only know about restatements announced before those filings started arriving; Module 9 sets that cutoff at June 30, 2016. Without `reveal_date`, there's no way to enforce it. `irregularity_reveal_date` does the same job for the narrower label: a year first disclosed as an honest error and only later tied to an investigation must not count as an irregularity before the investigation was public.
+
+> **Checkpoint 2 — stop and verify before you download.** Don't start §8b yet. §8b draws its text sample *on these labels*, and then spends a night downloading it. A label error found after that means drawing the sample again and downloading again.
+>
+> 1. **Trace again:** `uv run python -m src.audit_trace` now picks up `events_402` and `labels`.
+> 2. **Read the report** for `events_402` and `labels`. Do the events per year follow §7b's pattern, including the 2021 spike? How many events produced no fiscal year at all, and how many extracted years fell outside the window?
+> 3. **Audit the restatements, by reading.** For the three audit companies that filed a 4.02, and for Hanger, read each event's saved section and check, under §8a's rule, that the years in `labels` are exactly the years the section declares unreliable, that `reveal_date` is the event's first filing date, and that `irregularity` is right.
+>
+> Fill in this checkpoint's column of `reports/AUDIT.md`.
 
 ### 8b. The 10-K text
 
@@ -522,6 +581,7 @@ Three details keep it honest. **Sample CIK-years, not firms.** If you kept every
 > 3. **Resumable.** Skip any accession whose output file already exists, so the job can be stopped and restarted at will. Write to a temp file and rename it into place, so a crash mid-write never leaves a truncated file that looks finished.
 > 4. Log progress every 100 documents: done, remaining, elapsed, estimated time left. Log failures (with accession and error) to `data/interim/tenk_text_failures.csv` and continue.
 > 5. Accept `--limit N` to process only the first N, for testing.
+> 6. Record the sample as step `text_sample`, key `(cik, fyear)`. When the downloads finish, write `data/interim/tenk_text_manifest.parquet` with `(cik, fyear, accession, n_words)` for every saved file, and record it as step `text_download`, with `rows_in` the sample's rows and the failures as drops. `n_words` gives the report the distribution of document lengths, which is where a parsing problem shows up.
 
 Size the job before you start it. Restated CIK-years are a few thousand, and 20% of the rest is about 15,000, so the text sample comes to roughly 20,000 filings. At 5 requests per second, plus parsing time, that's a few hours: start it before bed. edgartools keeps the downloaded documents in its cache under `data/raw/edgar_cache`, a few gigabytes for the whole run.
 
@@ -558,6 +618,8 @@ It's the laptop version of what the optional Module 17 does with a grid schedule
 > - `at >= 0` where present. (A few shell companies report total assets of exactly 0. Keep them; Module 9 drops them before computing ratios.)
 > - `w` present exactly when `sampled_as` is; `revealed_before_10k` boolean and never null.
 > - Print, by `fyear`: CIK-years, share with `at` present, number restated, number `revealed_before_10k`, number irregularity, number `blank_check`, number with text.
+>
+> Do the three joins with `qa.merge`, each with `validate="one_to_one"`: each of them should attach at most one row to each 10-K. Record the result as step `panel`, key `(cik, fyear)`.
 
 Look at the printout, and ask the questions a referee would ask.
 
@@ -565,13 +627,22 @@ Look at the printout, and ask the questions a referee would ask.
 - **How many restated CIK-years were revealed on or before their own 10-K?** Open two or three of those 10-Ks. If they discuss the restatement, you've seen why Module 9 leaves them out.
 - **What share of restated CIK-years has text?** It should be close to 100%, since every one was sampled. If it isn't, read `tenk_text_failures.csv`.
 
+> **Checkpoint 3 — stop and verify before you commit.** This is the last look before Module 9 builds a model on the panel.
+>
+> 1. **Trace again**, to pick up `text_sample` and `panel`.
+> 2. **Read the report** for `text_sample`, `text_download`, and `panel`. The join counts should agree with what you saw at checkpoint 1: as many 10-Ks without financials, and no labels that failed to find their 10-K. Look at the percentiles of `n_words`.
+> 3. **Follow each audit company into the panel.** Check `restated`, `reveal_date`, and `revealed_before_10k` on every row (Hanger's fiscal 2014 should be revealed before its 10-K: §8a says why), and check that `sampled_as`, `w`, and `text_path` are filled exactly when they should be.
+> 4. **Look at the extremes.** Take `qa.extremes(manifest, ["n_words"])` on `tenk_text_manifest.parquet` and open the five shortest and the five longest documents. Very short ones are usually a parsing failure or a filing whose text is mostly in exhibits; very long ones may have pulled in the inline-XBRL header (§8b) or exhibits that shouldn't be there.
+>
+> Fill in the last column of `reports/AUDIT.md`.
+
 ## 10. Commit
 
 Part 2 uses the branch-per-module review workflow from Module 3:
 
 ```bash
 git checkout -b feature/m8-edgar-panel
-git add src tests data/labels/402_gold.csv AGENTS.md pyproject.toml uv.lock .gitignore README.md
+git add src tests data/labels/402_gold.csv reports AGENTS.md pyproject.toml uv.lock .gitignore README.md
 git status          # confirm no parquet, zip, or text files are staged
 git commit -m "M8: EDGAR 10-K panel, as-first-reported financials, Item 4.02 labels, 10-K text"
 git push -u origin feature/m8-edgar-panel
@@ -580,7 +651,7 @@ gh pr create --fill
 
 Review the diff on GitHub, the Module 3 way, then merge.
 
-Write the repo README before you forget the decisions. It should cover how to rebuild the panel from nothing (`uv sync`, the three `.env` settings, then the scripts in order), the edgartools version you pinned, the sample definition, the restated-year rule and the irregularity rule, the extractor scores from §8a, and the tag lists from §6. That README is the methods section of the write-up you produce in Module 9, drafted while the details are still fresh.
+Write the repo README before you forget the decisions. It should cover how to rebuild the panel from nothing (`uv sync`, the three `.env` settings, then the scripts in order), the edgartools version you pinned, the sample definition, the restated-year rule and the irregularity rule, the extractor scores from §8a, and the tag lists from §6. Point it to `reports/data_report.md` and `reports/AUDIT.md`: they're the evidence that the panel is what the README says it is. That README is the methods section of the write-up you produce in Module 9, drafted while the details are still fresh.
 
 ## Appendix *(optional)*: what the library is doing for you
 

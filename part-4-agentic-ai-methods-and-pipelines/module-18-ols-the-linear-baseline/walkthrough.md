@@ -64,6 +64,8 @@ The brief:
 > 3. Constructs features = current-year `revt / at` (asset turnover), `xrd / at` (R&D intensity), `oancf / at` (operating cash flow to assets), plus industry dummies from `sich` built with `pd.get_dummies(..., drop_first=True)` and cast to `float` — dropping one category keeps the dummy block from being collinear with the intercept (the dummy trap), which `statsmodels` won't raise a runtime warning about — though `.summary()` would flag it with a multicollinearity footnote.
 > 4. Calls `fit_ols`, prints the summary, and saves four diagnostic plots to `results/m16/`: residuals vs fitted, Q-Q plot, scale-location, leverage. (statsmodels has no one-call helper for all four — residuals-vs-fitted and `sm.qqplot` are direct, but scale-location and leverage are hand-rolled from `results.get_influence()`.)
 >
+> Record the data build with Module 17's `src/qa.py`, under the pipeline name `m18`: the validated panel as step `panel` (key `(gvkey, fyear)`), and the frame that goes into the regression as step `model_frame`, with `rows_in` the panel's rows and the rows dropped by reason: no next-year `ni / at` (every firm's last year), then a missing value in each feature, one reason per feature. Commit `reports/m18/report.md`.
+>
 > Add `tests/test_ols.py` with one passing test that calls `fit_ols` on a tiny synthetic frame and checks the coefficients are within a small tolerance of the known answer.
 >
 > Use `uv add statsmodels matplotlib`. Do **not** modify anything from Module 17 (e.g. `src/pull_fundamentals.py`, `src/pull_mdna.py`).

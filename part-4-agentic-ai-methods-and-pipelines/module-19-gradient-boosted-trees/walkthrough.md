@@ -68,6 +68,8 @@ The brief:
 > 4. Calls `fit_gbm`. Reports test RMSE and test R². Report the same two numbers for the **Module 18 OLS** baseline on the same split, so the comparison is apples-to-apples.
 > 5. Generates a SHAP summary plot (`shap.summary_plot`) on the test set and saves to `results/m17/`.
 >
+> Record the data build with `src/qa.py` under the pipeline name `m19`: the same `panel` and `model_frame` steps as Module 18, then `train` and `test` as two more steps. Commit `reports/m19/report.md`; its `model_frame` section should match Module 18's exactly, and if it doesn't, the two models aren't being compared on the same rows.
+>
 > Add `tests/test_gbm.py` with one passing test on synthetic data.
 >
 > `uv add xgboost "shap" "numba>=0.61"` (pinning `numba>=0.61` keeps the resolver on a `numba`/`llvmlite` that ships a Python 3.13 wheel — 0.61 is the first `numba` release with a `cp313` wheel). Do **not** modify `src/pull_fundamentals.py`, `src/pull_mdna.py`, or `src/models/ols.py`.

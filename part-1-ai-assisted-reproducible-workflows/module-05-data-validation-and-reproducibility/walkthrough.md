@@ -2,7 +2,7 @@
 
 This module works on `transactions.csv`, a raw extract of card transactions. Copy it into your project's `data/raw/` (the command is in [datasets/README.md](../../datasets/README.md)).
 
-Run §1–4 in your notebook, `notebooks/explore.ipynb` (Module 4 moved it there). The notebook runs from its own folder, so the data is at `../data/raw/transactions.csv`. §5–6 are `pytest` tests, which live in files under `tests/` and run from the terminal.
+Run §1–4 in your notebook, `notebooks/explore.ipynb` (Module 4 moved it there). The notebook runs from its own folder, so the data is at `../data/raw/transactions.csv`. §5–6 are `pytest` tests, which live in files under `tests/` and run from the terminal. §7 goes back to the notebook, with a small module in `src/`.
 
 ## 1. Look, then write inline asserts
 
@@ -215,9 +215,123 @@ Generate the expected file once by hand (after you've eyeballed the result and c
 
 > `assert_frame_equal` compares **dtypes**, not just values. Reading `expected` back from a CSV can change a column's dtype (an `Int64` or a `Period` column can come back as `int64`/`object`), so the test can fail on dtype even when the numbers match. If that happens, cast the columns to plain `str`/`float` before saving the snapshot, or pass `check_dtype=False`.
 
+## 7. Keep a record of what each step did
+
+A schema checks one table at one moment. But a dataset is built in steps (load, clean, drop, join), and when the final table is wrong, the question is which step made it wrong. So keep a record: after each step, write down how many rows there are, what identifies a row, which rows were dropped and why, and what's missing. Two things are always errors, whatever the data, so they stop the build instead of just being written down:
+
+- **A row disappears without a reason.** Rows in, minus rows dropped for a stated reason, must equal rows out.
+- **A key repeats, or a join adds rows it shouldn't.** If `vendor` is supposed to identify a row, two rows with the same vendor is a bug. If a join is supposed to attach one category to each transaction, a transaction that comes out twice is a bug.
+
+Save this as `src/data_report.py`:
+
+```python
+"""A record of what each step of a data build did, written to a Markdown file."""
+from pathlib import Path
+
+
+class DataReport:
+    def __init__(self):
+        self.rows = []
+
+    def step(self, name, df, key=None, rows_in=None, dropped=None):
+        """Record one step. Stop if a row vanished without a reason, or if `key` repeats."""
+        dropped = dropped or {}
+        if rows_in is not None and rows_in - sum(dropped.values()) != len(df):
+            raise ValueError(f"{name}: {rows_in:,} rows in, {sum(dropped.values()):,} dropped "
+                             f"with a reason, but {len(df):,} rows out")
+        if key is not None and df.duplicated(key).any():
+            raise ValueError(f"{name}: {df.duplicated(key).sum():,} rows repeat a value of {key}")
+        notes = [f"missing {c}: {n:,}" for c, n in df.isna().sum().items() if n]
+        if key is None:
+            notes.append(f"exact duplicate rows: {df.duplicated().sum():,}")
+        self._add(name, len(df), ", ".join(key) if key else "no key",
+                  "; ".join(f"{r}: {n:,}" for r, n in dropped.items()), "; ".join(notes))
+        return df
+
+    def merge(self, name, left, right, on, validate, how="left"):
+        """Join, stopping if the join would add rows that `validate` rules out."""
+        out = left.merge(right, on=on, how=how, validate=validate, indicator=True)
+        n = out["_merge"].value_counts()
+        self._add(name, len(out), f"join on {on}, {validate}", "",
+                  f"matched: {n['both']:,}; left only: {n['left_only']:,}; right only: {n['right_only']:,}")
+        return out.drop(columns="_merge")
+
+    def _add(self, *cells):
+        self.rows.append(" | ".join(str(c) if not isinstance(c, int) else f"{c:,}" for c in cells))
+
+    def write(self, path="reports/data_report.md"):
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        lines = ["# Data report", "", "| Step | Rows | One row is | Dropped | Notes |",
+                 "|---|---:|---|---|---|"] + [f"| {r} |" for r in self.rows]
+        Path(path).write_text("\n".join(lines) + "\n")
+```
+
+`validate` is pandas' own check on a join: `"many_to_one"` says each left row should match at most one right row, and pandas raises a `MergeError` if any would match more. `indicator=True` adds a column saying whether each row matched, which is where the matched and left-only counts come from.
+
+Now redo §1–2's steps with a record, in your notebook. The notebook runs from `notebooks/`, so the report path goes up one level:
+
+```python
+import sys
+sys.path.insert(0, "..")   # the notebook runs from notebooks/; this makes `src` importable
+from src.data_report import DataReport
+
+report = DataReport()
+df = report.step("load", pd.read_csv("../data/raw/transactions.csv"))
+
+# ... §1's conversion of date and amount, unchanged ...
+report.step("parse date and amount", df)
+
+rows_in = len(df)
+undated = df["date"].isna()
+df = df[~undated]
+report.step("drop undated", df, rows_in=rows_in, dropped={"no date": int(undated.sum())})
+```
+
+Next, give each transaction a merchant category. `transactions_wcategory.csv` has one, so copy it into `data/raw/` too (same command as before, with the other file name) and build a vendor-to-category lookup from it:
+
+```python
+cats = pd.read_csv("../data/raw/transactions_wcategory.csv")
+vendor_category = cats[["vendor", "category"]].drop_duplicates()
+df = report.merge("add category", df, vendor_category, on="vendor", validate="many_to_one")
+```
+
+It stops with a `MergeError`: *Merge keys are not unique in right dataset*. Without `validate`, the same join runs without complaint and returns **228,652 rows from 214,698 transactions**. That's 13,954 transactions counted twice, because 277 vendors appear under two categories. Every total by category would have been wrong, and nothing would have said so.
+
+The fix is a decision, like the ones in §2: which category does a vendor with two get? One defensible rule is its most frequent one. Write it in code, record the lookup as its own step with `vendor` as its key, so that the rule is checked to leave one row per vendor, and join again:
+
+```python
+vendor_category = (
+    cats.dropna(subset=["category"])
+        .groupby(["vendor", "category"]).size().reset_index(name="n")
+        .sort_values(["vendor", "n", "category"], ascending=[True, False, True])
+        .drop_duplicates("vendor")[["vendor", "category"]]
+)
+report.step("one category per vendor", vendor_category, key=["vendor"])
+df = report.merge("add category", df, vendor_category, on="vendor", validate="many_to_one")
+report.write("../reports/data_report.md")
+```
+
+Open `reports/data_report.md`:
+
+| Step | Rows | One row is | Dropped | Notes |
+|---|---:|---|---|---|
+| load | 437,579 | no key |  | missing date: 222,881; exact duplicate rows: 47,784 |
+| parse date and amount | 437,579 | no key |  | missing date: 222,881; exact duplicate rows: 47,784 |
+| drop undated | 214,698 | no key | no date: 222,881 | exact duplicate rows: 10,305 |
+| one category per vendor | 48,358 | vendor |  |  |
+| add category | 214,698 | join on vendor, many_to_one |  | matched: 214,696; left only: 2; right only: 0 |
+
+Read it the way you'd read anyone else's work. Two things in it deserve a sentence in your caveats:
+
+- **"No key", and 10,305 exact duplicates.** Nothing in this file identifies a transaction: there's no transaction ID. So 10,305 dated rows are identical to another row in date, amount, and vendor. They may be two real purchases, or one purchase recorded twice; the data can't tell you which. Say what you assumed.
+- **Two transactions with no category.** They belong to the two vendors whose only category is blank. Say what you did with them.
+
+**Commit the report.** It holds counts, not transactions, so it's safe to commit, and it's what makes it useful: the next time you change a step, `git diff reports/` shows exactly which numbers moved. Module 8 and the optional Part 4 build the same habit up for much bigger datasets.
+
 ## You're done if…
 
 - [ ] Every input dataset in your project is validated by `pandera` or `assert`.
 - [ ] All randomness is seeded.
 - [ ] You have a `tests/` directory with at least 3 passing tests.
 - [ ] `uv run pytest` is green.
+- [ ] `reports/data_report.md` records every step of your data build, with a reason for every dropped row, and it's committed.
