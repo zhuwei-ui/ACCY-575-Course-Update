@@ -1,15 +1,13 @@
 # Module 3 — Walkthrough: Pull Requests and Code Review
 
-## Before you begin: pair up with a classmate
+## Before you begin: a partner, if you can find one
 
-Find a classmate to pair with for this module. Both of you:
+Step 4 is a review by someone other than the author. There are two ways to do it, and both count:
 
-1. Make your `ACCY575-walkthrough` repository **public** on GitHub: *Settings → scroll to the **Danger Zone** → Change visibility*.
-2. Share the repository URL with each other.
+- **With a partner.** If a classmate is working through this module at the same time, pair up. Each of you adds the other to your `ACCY575-walkthrough` repository (*Settings → Collaborators → Add people*, then they accept the email invitation), so you can review each other's pull requests without making either repo public. Pair review is the closest practical preview of what code review at a real job looks like.
+- **On your own.** Groups don't form until later in the course, and you shouldn't wait for one. If you don't have a partner, or yours stops responding, do the **solo review** in Step 4 instead. It has the same deliverable: three comments and a review you submit.
 
-You'll review each other's pull requests in Step 4. Pair review is the closest practical preview of what code review at a real job looks like.
-
-> **The flow at a glance:** Steps 1–3 happen on **your own repo** (open a PR, self-review it). Step 4 happens on **your classmate's repo** (you review theirs while they review yours, in parallel). Step 5 is back on **your own repo** to merge.
+> **The flow at a glance:** Steps 1–3 happen on **your own repo** (open a PR, self-review it). Step 4 is the second review: on **your partner's repo** (you review theirs while they review yours, in parallel), or, on your own, a cold second review of your own PR. Step 5 is back on **your own repo** to merge.
 
 ## 1. Open a pull request on your own repo
 
@@ -63,11 +61,13 @@ GitHub shows the diff. Click **Files changed** and try to leave at least three c
 
 Yes, you are reviewing your own code. The goal is the muscle memory.
 
-## 4. Review your classmate's PR
+## 4. A second review
 
-> **Switch repos for this step.** Open the URL your classmate shared — you'll be working in **their** GitHub repo, not yours.
+### With a partner: review their PR
 
-Now do the same for your pair partner's PR:
+> **Switch repos for this step.** Open your partner's repository (you're a collaborator on it now) — you'll be working in **their** GitHub repo, not yours.
+
+Now do the same for your partner's PR:
 
 1. Open their PR on GitHub (use the URL they shared).
 2. Read the diff carefully — pretend you're the senior who has to vouch for it before it goes anywhere.
@@ -81,13 +81,25 @@ Now do the same for your pair partner's PR:
 
 Reviewing real human-written code (not your own) is the muscle that lets you evaluate AI-generated code in Part 2. Same skill, different author.
 
+### On your own: a cold second review
+
+Step 3 was a review by the author, minutes after writing the code. This one puts distance between you and the code, which is most of what a second reviewer brings.
+
+1. **Wait.** Come back at least a day later, or after you've worked on something else. Don't reread your code or the description first.
+2. **Read the PR as its reviewer, not its author.** Read the description first and write down, in one line, what you expect the diff to do. Then read **Files changed** and check it against that line. Run the "How to test" steps exactly as written, as if you'd never seen the code. A step that only works because you know something the description doesn't say is your first comment.
+3. **Leave three new comments**, none repeating Step 3: one question, one suggestion (with GitHub's suggestion syntax), one praise.
+4. **Optional: get a second opinion from an AI reviewer.** If you have GitHub Copilot through GitHub Education (Module 2), request a review from Copilot on the PR (the **Reviewers** box on the right), if your plan offers it. Read each comment it leaves and reply to it: agree and fix it, or say why it's wrong. Judging an AI's review is the skill Part 2 builds on.
+5. Click *Review changes* → *Comment* → submit. GitHub doesn't let you approve your own PR; a comment review is the deliverable.
+
+In the PR, say which way you did it: a line in the description such as "Reviewed solo (no partner)" tells a reader why there's no second reviewer.
+
 *Optional further reading: ["Experimenting with AI code review"](https://graphite.com/blog/ai-code-review-experiments) (Graphite blog) — how the review feedback loop shifts once an AI is the author.*
 
 ## 5. Merge the PR
 
-> **Back to your own repo.** Your classmate's review is done; now you're merging the PR you opened in Step 1.
+> **Back to your own repo.** The second review is done; now you're merging the PR you opened in Step 1.
 
-Once your classmate has reviewed your PR (and you've responded to anything that needed a follow-up), click **Merge pull request → Confirm merge**. Then locally:
+Once your PR has its second review, from your partner or your own cold read (and you've responded to anything that needed a follow-up), click **Merge pull request → Confirm merge**. Then locally:
 
 ```bash
 git checkout main
@@ -109,5 +121,5 @@ You don't need to wire this up on the walkthrough repo today, but know it exists
 
 - [ ] You opened, reviewed, and merged at least one PR on your own repo.
 - [ ] Your PR description includes What / Why / How-to-test.
-- [ ] You left review comments on a classmate's PR (one question, one suggestion, one praise).
+- [ ] You did a second review (one question, one suggestion, one praise): on a partner's PR, or as a solo cold review of your own, at least a day after Step 3.
 - [ ] You can explain GitHub Flow in one sentence.

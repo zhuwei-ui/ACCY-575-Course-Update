@@ -109,7 +109,7 @@ That should print nothing. If it prints anything, you have a problem — see you
 
 ## You're done if…
 
-- [ ] A classmate could clone your repo, run `uv sync && uv run python -m src.analysis`, and get the same answer you got.
+- [ ] Anyone could clone your repo, run `uv sync && uv run python -m src.analysis`, and get the same answer you got. Check it yourself: clone it into a new folder and run those two commands there.
 - [ ] Your `results.md` answers the question without reference to the code.
 - [ ] Your commit history tells a coherent story.
 - [ ] All checks in [README.md's deliverable list](README.md) are met.
