@@ -76,7 +76,7 @@ The repository is organized into five sections, one folder each; every module fo
 |------|-------|-------|
 | 1 | Terminal/CLI fundamentals; VS Code setup; first Python project with `uv` | shell, VS Code, `uv` |
 | 2 | Git fundamentals: commits, branches, GitHub workflow | Git, GitHub |
-| 3 | Pull requests & code review; pair-review a classmate's PR | GitHub PRs |
+| 3 | Pull requests & code review; a second review, with a partner or solo | GitHub PRs |
 | 4 | Project structure & `pyproject.toml`; secrets (`.env`, `.gitignore`); a real README | `uv`, `.env` |
 | 5 | Data validation & reproducibility: asserts, types, seeds, snapshot tests, `pandera` | `pandera`, `pytest` basics |
 | 6 | AI-assisted coding & debugging; AI permissions; prompt-injection awareness | GitHub Copilot, VS Code debugger, OWASP LLM Top 10 |
