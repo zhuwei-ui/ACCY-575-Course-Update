@@ -17,8 +17,8 @@ cd ACCY575-wrds-data-analysis
 Mirror the Part 1 layout you set up in Module 4:
 
 ```bash
-mkdir -p data/raw data/interim src jobs notebooks tests
-touch data/raw/.gitkeep src/__init__.py src/pull_fundamentals.py
+mkdir -p data/raw data/interim data/audit src jobs notebooks tests reports
+touch data/raw/.gitkeep src/__init__.py src/qa.py src/pull_fundamentals.py
 touch src/build_mdna_manifest.py src/parse_mdna_shard.py src/merge_mdna.py
 touch jobs/parse_mdna.sh jobs/merge_mdna.sh
 touch .env
@@ -40,6 +40,7 @@ __pycache__/
 # Data — WRDS is licensed, do not commit raw pulls (test fixtures under tests/ stay committable)
 data/raw/
 data/interim/
+data/audit/
 data/*.csv
 data/*.parquet
 data/*.xlsx
@@ -366,8 +367,11 @@ The remote working directory is `~/accy575`.
 
 - Run a remote command:  `ssh wrds '<command>'`
 - Sync code up:          `rsync -avz --delete --exclude '.venv' --exclude '__pycache__' \
-                            --exclude '.git' --exclude 'data' --exclude 'logs' ./ wrds:~/accy575/`
+                            --exclude '.git' --exclude 'data' --exclude 'logs' \
+                            --exclude 'reports' ./ wrds:~/accy575/`
 - Pull results down:     `rsync -avz wrds:~/accy575/data/raw/ ./data/raw/`
+- Pull quality reports:  `rsync -avz wrds:~/accy575/reports/ ./reports/`
+- Pull audit slices:     `rsync -avz wrds:~/accy575/data/audit/ ./data/audit/`
 
 Rules:
 - NEVER use `ssh <user>@wrds-cloud.wharton.upenn.edu` — that endpoint is
@@ -375,8 +379,9 @@ Rules:
 - NEVER start a long-running or interactive process on the login node.
   The login node is shared and process-capped. Heavy work goes to the
   compute grid via `qsub`.
-- NEVER drop `--exclude 'data'` or `--exclude 'logs'` from the upward sync.
-  Combined with `--delete` that erases results produced on the cloud, and
+- NEVER drop `--exclude 'data'`, `--exclude 'logs'`, or `--exclude 'reports'`
+  from the upward sync. Combined with `--delete` that erases results produced
+  on the cloud, and
   `~/accy575/data` is a symlink to scratch — deleting it strands the data.
 - NEVER add `--delete` to the downward sync.
 - Home on WRDS has a 10 GB quota. Data output goes to `~/accy575/data`,
@@ -433,13 +438,13 @@ From your local repo root:
 ```bash
 rsync -avz --delete \
   --exclude '.venv' --exclude '__pycache__' --exclude '.git' \
-  --exclude 'data' --exclude 'logs' \
+  --exclude 'data' --exclude 'logs' --exclude 'reports' \
   ./ wrds:~/accy575/
 ```
 
 The trailing slash on `./` matters: `./` means "the contents of this directory," while `.` would mean "this directory itself" and would nest everything one level deeper. This is the single most common `rsync` mistake.
 
-**Read the exclude list as a protection list, not just a skip list.** `--delete` makes the destination a mirror of the source — anything on the remote that isn't in your local tree gets removed. But rsync will not delete a path you've excluded, and that is exactly what saves you here: `data/` and `logs/` are *outputs* the cloud produces and your laptop doesn't have, and `.venv/` is the Linux environment you'll build there in §8b. Drop any one of those from the list and your next sync quietly deletes hours of work. (`.git` is excluded for a different reason — the remote copy isn't a repo at all, which is the point of §11.)
+**Read the exclude list as a protection list, not just a skip list.** `--delete` makes the destination a mirror of the source — anything on the remote that isn't in your local tree gets removed. But rsync will not delete a path you've excluded, and that is exactly what saves you here: `data/`, `logs/`, and `reports/` are *outputs* the cloud produces and your laptop doesn't have (`reports/` holds the quality reports from §8, written in your home directory on WRDS because they're small), and `.venv/` is the Linux environment you'll build there in §8b. Drop any one of those from the list and your next sync quietly deletes hours of work. (`.git` is excluded for a different reason — the remote copy isn't a repo at all, which is the point of §11.)
 
 ### 5c. Pull results back down
 
@@ -550,6 +555,52 @@ The pull has **two parts that live in different places**:
 
 This is where §4 (the multiplexed `wrds` connection) and §5 (`rsync`) stop being setup and become required. If you skipped them, go back.
 
+### Before you pull: a report and an audit trail for every step
+
+Most of what you're about to build never reaches your laptop. The MD&A filings are parsed on the WRDS Cloud, the intermediate files stay on scratch, and what comes back is one finished Parquet. That is the design's strength, because it scales to data no laptop could hold, and it is also its weakness: if the finished file is wrong, nothing on your laptop can tell you which step made it wrong. Checks on the end product, like the sanity checks later in this section, tell you *that* something is off, not *where*.
+
+So every step of both pipelines produces two things besides its data, and they're what comes back to your laptop:
+
+| | What it is | Written to | Comes back? |
+|---|---|---|---|
+| **Quality report** | One section per step: what the step did to the data, in aggregate. | `reports/<pipeline>/report.md` and `report.json` | Yes, and it's **committed** |
+| **Audit trail** | For a fixed sample of about 20 firms, their rows in every intermediate dataset. | `data/audit/<pipeline>/<step>.parquet` | Yes, but **not committed**: it's vendor data |
+
+The full intermediate datasets stay on scratch. The report is the big picture: how each step went. The audit trail is the detail: what happened to particular firms, step by step.
+
+**What the report records for each step:**
+
+- **The unit of observation:** the columns that should identify a row, the number of rows, and the number of distinct values of those columns.
+- **Rows in, rows out,** and the rows dropped, by reason.
+- **Joins:** for every join, how many rows matched, and how many were on the left side only or the right side only.
+- **Missing values** in each key column.
+- **Distributions:** for each numeric column, the 1st, 5th, 25th, 50th, 75th, 95th, and 99th percentiles, and the share of zeros.
+- **Coverage:** rows by fiscal year.
+
+Two of these stop the build instead of just reporting: a key that doesn't identify rows uniquely, and a join that produces more rows than it should (a "fan-out"). Both are bugs in any dataset, familiar or new, so you don't need to know anything about the data in advance to call them, and a panel built past either one is wrong in ways nothing downstream will notice. So the step fails, and nothing after it runs. Failing costs little where these checks run: Stage 1 and the merge take minutes at most, and the long parsing job in §8b runs neither check. And a failure on WRDS doesn't leave you with only a traceback: the step writes its report, marked `FAILED`, and the offending rows to the audit folder before it stops, so you pull both down (§8c) and see exactly which rows broke the check. Reading the rest of the report, and auditing the sample, happens at three checkpoints during the build, each before the next expensive step (§8c). Everything else is there for you to read. You often can't know beforehand what a step's numbers should be, especially with a dataset you haven't used; the report's job is to make anything strange visible. And from the second run on, the committed report gives you something to compare with: `git diff reports/` shows exactly which numbers your latest change moved.
+
+The report can be committed, even though the repo is public, because it holds only aggregates: counts, shares, and percentiles over many rows. It never holds a firm identifier, a single firm's value, a minimum, or a maximum. That also means your pull request for a pipeline change shows what the change did to the data, right next to the code.
+
+**Why the audit sample is drawn from the start, not the end.** If you sample firms from the finished panel, you only ever audit firms that survived. A firm wrongly dropped at the second step never shows up. So the sample is drawn from the *starting* population and traced through every step: where a firm stops appearing tells you the step that dropped it, and the report's drop reasons for that step tell you why. The sample is stratified by size, so it covers small, medium, and large firms, plus firms with no size at all (often the ones a join lost), and two firms you know by name, whose numbers you can check against their 10-Ks. It's drawn with a fixed seed, so every re-run traces the same firms, and you can watch a fix land.
+
+Both pipelines use one small library for this, written once:
+
+> **Brief.** Write `src/qa.py`, a library every pipeline step calls. It must run unchanged on your laptop and on a WRDS compute node: pandas and pyarrow only, no network, no prompts. Provide:
+>
+> - `Report(pipeline)`, which collects step records and writes `reports/{pipeline}/report.json` and `reports/{pipeline}/report.md`. The markdown has one section per step, in the order the steps ran, with fixed formatting (columns in a fixed order, a fixed number of decimals), so that `git diff` between two runs shows only real changes.
+> - `report.step(name, df, key, rows_in=None, drops=None)`, which records a step. `key` is the list of columns that should identify a row; **raise** if `df` has duplicate values of `key`. `drops` maps a reason to the number of rows dropped for it; if `rows_in` is given, **raise** unless `rows_in − sum(drops.values()) == len(df)`, so no row disappears without a reason. Record the rows, the distinct key values, the missing values in each key column, the rows per `fyear` if the column exists, and for each numeric column the 1st, 5th, 25th, 50th, 75th, 95th, and 99th percentiles and the share of zeros. Never record a minimum, a maximum, an identifier, or any single firm's value, and skip the percentiles for a step with fewer than 100 rows.
+> - `report.merge(name, left, right, on, how, validate)`, which wraps `pd.merge(..., indicator=True, validate=validate)` so that a join that fans out raises instead of silently adding rows, records the matched, left-only, and right-only counts, and returns the merged frame without the indicator column.
+> - `report.absorb(name, count_files)`, which combines count records written by separate processes (the twenty array tasks in §8b) into one step by summing them.
+> - `draw_audit_sample(firms, size_col, seed=575, per_stratum=5, named=())`. From a frame with one row per firm in the starting population, split the firms with a non-missing size into thirds (small, medium, large) and draw `per_stratum` firms from each with the seed; put the firms with a missing size into a fourth stratum, `no_size`, and draw up to `per_stratum` from it; add the `named` firms. Return the sample with a `stratum` column.
+> - `trace(pipeline, step, df, audit)`, which writes the audit firms' rows of `df` to `data/audit/{pipeline}/{step}.parquet`, matching on whichever identifier `df` carries (`gvkey`, `permno`, or `cik`; the audit sample carries all three where it can).
+> - `extremes(df, cols, share=0.01)`, which returns the rows in the top and bottom 1% of each column, labeled with the column and the tail.
+>
+> Every check that raises must leave the evidence behind first. Before raising, write the report so far, with the failing step marked `FAILED` and the reason (how many key values are duplicated, how many rows a join added, or how many rows are unaccounted for), and save the offending rows to `data/audit/{pipeline}/{step}_failed.parquet`. Then raise. There is no option to warn and continue.
+>
+> Write `tests/test_qa.py` on made-up data: a duplicate key raises; a fan-out merge raises; drops that don't add up raise; each failure leaves a `FAILED` report and the offending rows on disk; and no key value from the test data appears anywhere in `report.md` or `report.json`.
+
+Read `qa.py` closely before anything calls it. Every check in this module now runs through it, so a bug here hides bugs everywhere else.
+
 ### 8a. Compustat fundamentals — *local*
 
 In your local `ACCY575-wrds-data-analysis` repo, brief the agent:
@@ -561,6 +612,17 @@ In your local `ACCY575-wrds-data-analysis` repo, brief the agent:
 > Compustat filters: `indfmt='INDL'`, `datafmt='STD'`, `popsrc='D'`, `consol='C'`, `fyear` between 2010 and 2024 inclusive.
 >
 > S&P 500 membership comes from **CRSP, not Compustat** — `comp.idxcst_his` is present but materially incomplete, and using it silently costs you a fifth to a third of the index (see below). Use `crsp_a_indexes.dsp500list_v2` (or the legacy `dsp500list`), join to Compustat through `crsp.ccmxpf_lnkhist` — the CRSP permno column there is named `lpermno`, not `permno` — with the standard `linktype in ('LU','LC')` and `linkprim in ('P','C')` filters. Apply the membership window with the columns that match the table you chose: `mbrstartdt <= datadate <= mbrenddt` for `dsp500list_v2`, or `start <= datadate <= ending` for the legacy `dsp500list`.
+>
+> Build the panel in four named steps, each its own DataFrame, and record each one with `src/qa.py` under the pipeline name `fundamentals`:
+>
+> 1. `membership`: the CRSP S&P 500 membership spells that overlap the window. Key `(permno, mbrstartdt)`.
+> 2. `links`: the `ccmxpf_lnkhist` rows that pass the link filters, for member permnos. Key `(gvkey, lpermno, linkdt)`.
+> 3. `funda`: the Compustat rows for the linked gvkeys, with the four filters. Key `(gvkey, datadate)`.
+> 4. `panel`: the `funda` rows whose `datadate` falls inside an active link and an active membership spell. Key `(gvkey, fyear)`. Record the drops by reason: no active link at `datadate`; not an S&P 500 member at `datadate`.
+>
+> Do every join with `report.merge`. Where a join has a date condition, merge on the identifier with `validate="many_to_many"`, filter on the dates, and let the next step's key check catch any fan-out the date filter didn't remove.
+>
+> After step 3, draw the audit sample with `draw_audit_sample`. The starting population is every gvkey in `links`; a firm's size is its median `at` across its `funda` rows. A linked firm with no `funda` rows lands in the `no_size` stratum, and those are among the firms most worth tracing. Pass two firms you know by name as `named`, looked up by `conm`. Save the sample, with each firm's gvkey and all its linked permnos, to `data/audit/audit_firms.parquet`. Then `trace` all four steps; the frames for steps 1–3 are still in memory.
 >
 > Print the row count at the end. Don't commit the parquet file.
 
@@ -578,6 +640,7 @@ What this brief gets right that a sloppy prompt wouldn't:
 
   CRSP returns the ~500 you'd expect. Compustat returns a number that is plausible enough to pass a glance and is missing a fifth to a third of the index. Nothing errors, nothing warns, and every downstream statistic is computed on a silently truncated, non-randomly-selected panel. **Run this comparison yourself rather than taking the table above on faith** — it takes one query each, and the habit of checking a reference table against a second source before building on it is the actual lesson. This is the sampling-bias mistake §8 exists to teach you to catch.
 - The link-history join (`ccmxpf_lnkhist`) with `linktype`/`linkprim` filters. Naive joins on `permno` or `cusip` produce duplicate-firm and history-misalignment bugs.
+- Named steps. One SQL query that does everything at once is shorter, and it gives you nothing to look at between the start and the end. Four steps give the report four places to show you where rows went.
 - "Don't commit the parquet" — the agent will sometimes try to `git add` the data file. Stop it.
 
 Read the file the agent produces. Make sure it does what the brief said and nothing else. Then run it:
@@ -593,13 +656,15 @@ uv run python -c "import pandas as pd; print(pd.read_parquet('data/raw/fundament
 uv run python -c "import pandas as pd; print(pd.read_parquet('data/raw/fundamentals.parquet').shape)"
 ```
 
-Sanity checks worth running by hand:
+Sanity checks worth running by hand (the report in `reports/fundamentals/report.md` now shows these for every step, not just the last; checkpoint 1 below is where you read it):
 
 - Row count plausibility: ~500 firms × ~15 years ≈ 7,000–8,000 rows (less, because of constituent changes).
 - Year coverage: `df['fyear'].value_counts().sort_index()` — should be roughly even across 2010–2024.
 - No duplicate `(gvkey, fyear)` pairs.
 
 If any of these look wrong, that's a brief problem, not a data problem — go back to the brief and fix the spec.
+
+> **Checkpoint 1 — stop and verify before you go on.** Don't start §8b yet. Do checkpoint 1 in §8c first: read the `fundamentals` report, trace the audit firms through its four steps, check the two named firms against their 10-Ks, and run the independent recomputation of the fundamentals. The MD&A pipeline traces these same audit firms and builds on the same panel, so a problem you miss here carries into everything after it.
 
 ### 8b. MD&A text — *on the WRDS Cloud*
 
@@ -652,6 +717,15 @@ In your local repo, brief the agent:
 > Connect with `wrds.Connection(wrds_username="<your-wrds-username>")` — pass the username explicitly, because with no argument the client stops and asks for it, which is fine when you're typing and useless when an agent is. Use the same S&P 500 / 2010–2024 panel as `src/pull_fundamentals.py` — re-derive `(gvkey, fyear)` from CRSP + `ccmxpf_lnkhist` so this script is independent. Map each `gvkey` to its historical `cik` via **`wrdssec.wciklink_gvkey`** (note the library: it is `wrdssec`, *not* `wrdssec_all`, which holds only `wrds_13f_link`). This is the WRDS-maintained linking table; it carries `link_start_date` and `link_end_date`, so pick the link active for each firm-year rather than the most recent one, and drop the rows where `gvkey` is null — plenty of CIKs are trusts and funds with no Compustat counterpart at all. Then query `wrdssec_all.wrds_forms` for `form='10-K'` filings whose filing date falls in fiscal year `fyear` (or shortly after — 10-Ks typically file 60–90 days after fiscal year-end, so allow `fyear+1` Q1). Each row of the result has a `wrdsfname` column naming the filing's file. Resolve it against **`/wrds/sec/wrds_clean_filings/{wrdsfname}`**, not the raw `/wrds/sec/warchives/` tree — see the note below on why.
 >
 > Write `data/interim/mdna_manifest.parquet` with columns `(gvkey, fyear, cik, fdate, filepath)`, sorted deterministically by `(gvkey, fyear)` so that shard boundaries are reproducible. Print the row count.
+>
+> Record each step with `src/qa.py` under the pipeline name `mdna`, as in §8a:
+>
+> 1. `panel`: the re-derived S&P 500 firm-years. Key `(gvkey, fyear)`.
+> 2. `cik_link`: each firm-year with the CIK active for it. Key `(gvkey, fyear)`, so a firm-year with two active CIK links stops the step, which is the point. Record firm-years with no active link as a drop reason.
+> 3. `filings`: the 10-K matched to each firm-year. Key `(gvkey, fyear)`. If one firm-year matches two filings, the key check stops the step; decide which filing to keep, write the rule into the script, and record how many firm-years it applied to. Record firm-years with no 10-K in the window as a drop reason.
+> 4. `manifest`: with `filepath` resolved. Record a drop reason for every `filepath` that doesn't exist on disk.
+>
+> Read the audit sample from `data/audit/audit_firms.parquet` (drawn in §8a) and `trace` all four steps.
 
 #### Stage 2 — parse one shard
 
@@ -662,6 +736,8 @@ In your local repo, brief the agent:
 > For each row, open `filepath` from the local filesystem, read the contents, and extract the "Item 7" section (Management's Discussion and Analysis). Use a 10-K-aware parser — `sec-parser` from PyPI is the cleanest path; regex on `r"item\s*7[.\s]"` … `r"item\s*7a[.\s]"` is the fallback. If extraction fails for a filing, log the `gvkey/fyear` to stderr and skip the row — **never fabricate text**.
 >
 > Write `--out` as Parquet with columns `(gvkey, fyear, cik, fdate, mdna_text, char_count)`. Print the number of rows written and the number of failures. Exit non-zero if more than 20% of the shard failed, so the scheduler records a failure rather than a silent empty result.
+>
+> Don't build a report in each task; twenty partial reports are twenty things to read. Instead, write the shard's counts to `data/interim/qa/parse_shard_{N}.json` (rows in, rows extracted, and rows failed, by reason), and `trace` the audit firms' rows of the shard's output as step `parse_shard_{N}`. Stage 3 combines both.
 
 > **Brief.** Write `jobs/parse_mdna.sh`, a Grid Engine array-job script for `src/parse_mdna_shard.py` with 20 tasks. It must:
 >
@@ -716,7 +792,7 @@ ssh wrds 'curl -LsSf https://astral.sh/uv/install.sh | sh'
 Then sync the code up and build the environment:
 
 ```bash
-rsync -avz --delete --exclude '.venv' --exclude '__pycache__' --exclude '.git' --exclude 'data' --exclude 'logs' ./ wrds:~/accy575/
+rsync -avz --delete --exclude '.venv' --exclude '__pycache__' --exclude '.git' --exclude 'data' --exclude 'logs' --exclude 'reports' ./ wrds:~/accy575/
 ssh wrds 'cd ~/accy575 && ~/.local/bin/uv sync'
 ```
 
@@ -743,13 +819,19 @@ It's a Python `uv` downloaded into **your home directory**, not a system one —
 
 #### Run Stage 1, then submit Stage 2
 
-Stage 1 is seconds of work, and you run it directly so you see the row count before committing twenty tasks to it:
+Stage 1 is seconds of work, and you run it directly so you see the row count before committing twenty tasks to it. It traces the audit firms you drew in §8a, so send that one file up first. It's a list of about 20 firm identifiers, and it goes to scratch, inside `data/`, which the code sync never touches:
 
 ```bash
+ssh wrds 'mkdir -p ~/accy575/data/audit'
+rsync -avz ./data/audit/audit_firms.parquet wrds:~/accy575/data/audit/
 ssh wrds 'cd ~/accy575 && .venv/bin/python -m src.build_mdna_manifest'
 ```
 
-This runs unattended — no password, no Duo, because you're already inside WRDS's network. It takes **a minute or two**, not seconds: the CRSP–Compustat–link join is doing real work server-side even though the result is small. A reference run over the S&P 500 / 2010–2024 panel returns **7,463 filings across 762 firms**; if your number is wildly off from that, fix it here rather than discovering it twenty tasks later. Then submit the array job:
+This runs unattended — no password, no Duo, because you're already inside WRDS's network. It takes **a minute or two**, not seconds: the CRSP–Compustat–link join is doing real work server-side even though the result is small. A reference run over the S&P 500 / 2010–2024 panel returns **7,463 filings across 762 firms**; if your number is wildly off from that, fix it here rather than discovering it twenty tasks later.
+
+> **Checkpoint 2 — stop and verify before you submit.** Don't run `qsub` yet. Do checkpoint 2 in §8c first: pull down the report and audit files, read the four manifest steps, and check that every audit firm has a filing for each year it's in the panel. This is the last cheap moment to catch a manifest problem: once the parse job runs, an error here costs the whole run, and every stage after it.
+
+Once checkpoint 2 is done, submit the array job:
 
 ```bash
 ssh wrds 'cd ~/accy575 && qsub jobs/parse_mdna.sh'
@@ -809,6 +891,13 @@ That granularity is the practical payoff of the array-job design. Two failed tas
 
 > **Brief.** Write `src/merge_mdna.py`. Read every `data/interim/mdna_shard_*.parquet`, concatenate them, assert the result has no duplicate `(gvkey, fyear)` pairs, sort by `(gvkey, fyear)`, validate against `MdnaSchema` (§9), and write `data/raw/mdna.parquet`. Print the final row count, the median `char_count`, and the count of shard files it read, and fail loudly if that count isn't the number of tasks you submitted.
 >
+> Before validating, finish the quality report and the audit trail, so that a schema failure still leaves you the evidence:
+>
+> - `report.absorb` the twenty `parse_shard_*.json` files into one `parse` step, and check that their rows in add up to the manifest's rows.
+> - `report.step` the concatenated frame as `merged`, key `(gvkey, fyear)`.
+> - Combine the twenty `parse_shard_*` audit files into one `data/audit/mdna/parse.parquet`, and delete the twenty.
+> - Take `qa.extremes(merged, ["char_count"])`, the shortest and longest 1% of extractions, and write those rows, with their `filepath` from the manifest, to `data/audit/mdna/extremes.parquet`.
+>
 > Also write `jobs/merge_mdna.sh` to submit it: same directives as `jobs/parse_mdna.sh` but with no `-t` (it's a single task) and with `#$ -l m_mem_free=8G`.
 
 **This one has to go through the scheduler too, and the reason is instructive.** The merge is "just a concatenation," it takes seconds, and running it on the login node is the obvious move. It fails:
@@ -836,9 +925,9 @@ median chars  : 77,675
 parquet bytes : 271,703,291
 ```
 
-That `rsync` is the only place a raw Parquet crosses the boundary from server to laptop. A sample of real 10-Ks puts the median extracted MD&A at about **69,000 characters**, so 7,000 of them is roughly **half a gigabyte of raw text** — and Parquet compresses prose well, so expect the file itself to land in the low hundreds of MB. `--progress` is worth adding on a transfer that size. It's a one-time download; for the rest of Part 4 your laptop is the primary work environment.
+That `rsync` is the only place the full dataset crosses the boundary from server to laptop. (The quality report and the audit slices come back too, at the checkpoints in §8c, but they are kilobytes for the report and tens of megabytes at most for the audit slices, not the whole panel.) A sample of real 10-Ks puts the median extracted MD&A at about **69,000 characters**, so 7,000 of them is roughly **half a gigabyte of raw text** — and Parquet compresses prose well, so expect the file itself to land in the low hundreds of MB. `--progress` is worth adding on a transfer that size. It's a one-time download; for the rest of Part 4 your laptop is the primary work environment.
 
-Once it's safely on your laptop and the schema in §9 passes, you can delete the shards from scratch — that's what scratch is for, and the class shares its quota:
+Once it's safely on your laptop, the schema in §9 passes, and you've finished checkpoint 3 in §8c, you can delete the shards from scratch — that's what scratch is for, and the class shares its quota. (Wait for the audit because it may send you back to a shard to see what went wrong.)
 
 ```bash
 ssh wrds 'rm -f ~/accy575/data/interim/mdna_shard_*.parquet'
@@ -878,6 +967,55 @@ Then do the check almost everyone skips, because it is where the real problem is
   This is the single most transferable lesson in the module: **an error rate you measured is not the same as a quality rate you didn't.** The §9 schema is where you turn this observation into an automated guard, which is why it bounds `char_count` from both sides.
 
 If any of these look wrong, fix the brief above and re-run. Because everything was authored locally, "fix and re-run" is edit → `rsync` → `qsub`, with no reconciling of two copies of the code.
+
+> **Checkpoint 3 — stop and verify before you go on.** Don't delete the shards and don't move on to §9 yet. Do checkpoint 3 in §8c first: read the parse and merge steps of the report, open the extremes in their filings, check the named firms' MD&A against their filings, run the independent recomputation of the MD&A, and finish `reports/AUDIT.md`. The shards and the manifest are still on scratch, so if the audit points at a problem, you can still look at the stage that caused it.
+
+### 8c. Verify at three checkpoints
+
+The report and the audit trail are only worth something if you read them before you build on what they describe. A problem found at the end costs you every stage after the one that caused it. So the build stops three times, each time just before the next expensive or irreversible step, and doesn't go on until you've checked what exists so far:
+
+| | When | Before you | What you check |
+|---|---|---|---|
+| **Checkpoint 1** | After §8a | start the MD&A pipeline in §8b | the four `fundamentals` steps; the audit firms traced through them; the named firms' financials against their 10-Ks; the independent recomputation of the fundamentals |
+| **Checkpoint 2** | After Stage 1 of §8b | submit the parse job with `qsub` | the four manifest steps; whether every audit firm has a filing for each year it's in the panel |
+| **Checkpoint 3** | After Stage 3 of §8b | delete the shards from scratch, or go on to §9 | the parse and merge steps; the extremes; the named firms' MD&A against their filings; the independent recomputation of the MD&A; the write-up |
+
+Checkpoint 1 comes first for a second reason: the MD&A pipeline traces the same audit firms, so a problem with the sample would carry into everything after it.
+
+At each checkpoint, do the same two passes on what exists so far: read the report, then audit the sample. If either turns up something you can't explain, fix the brief, re-run that stage, and do the checkpoint again before moving on.
+
+**Getting the files.** At checkpoint 1 everything is already on your laptop, because §8a ran there. At checkpoints 2 and 3, pull down what the cloud wrote:
+
+```bash
+rsync -avz wrds:~/accy575/reports/ ./reports/
+rsync -avz wrds:~/accy575/data/audit/ ./data/audit/
+```
+
+No `--delete`, as with every downward sync. If a step failed one of the two hard checks, the same two commands bring back its `FAILED` report and the rows that caused it.
+
+**Read the report, step by step** (every checkpoint). Open `reports/fundamentals/report.md` or `reports/mdna/report.md`, and read the sections for the steps that ran since the last checkpoint. You're looking for the step where something changes that you can't explain:
+
+- **Rows.** Where does the data shrink, and would you defend every drop reason? A reason that takes a fifth of the rows deserves a look even if you expected some loss.
+- **Joins.** The left-only and right-only counts are rows that found no partner. Ask which side you expected them on, and how many.
+- **Missing values** that appear at one step and not the step before: that step introduced them.
+- **Coverage by year.** A year that sags at one step but not the previous one points at that step's date logic.
+- **Distributions.** A percentile that shifts between two steps that shouldn't change the variable usually means a units error, a sign flip, or the wrong column picked up in a join.
+- **On every re-run,** `git diff reports/`. Every number that moved should be one your code change explains.
+
+**Audit the sample, firm by firm.** Load the audit files with pandas. Each item below says the checkpoint it belongs to.
+
+1. **Follow each firm through every step** *(every checkpoint)*. Where a firm stops appearing, the report gives the step's drop reasons; check that the reason is actually true for this firm. Firms in the `no_size` stratum, linked to the index but with no Compustat rows at all, tell you whether the link step is losing real firms. At checkpoint 2, also check that each audit firm has a filing in the manifest for every year it's in the fundamentals panel, and explain each year it doesn't.
+2. **Check the two named firms against their 10-Ks.** At checkpoint 1, compare `at`, `revt`, and `ni` for one year each with the financial statements in the 10-K on EDGAR. At checkpoint 3, confirm in the same filings that the extracted MD&A starts at Item 7 and stops before Item 7A.
+3. **Recompute them independently.** In a fresh agent session that has never seen your pipeline code, brief a deliberately simple second implementation for the audit firms only, `src/audit_recompute.py`:
+   - **Fundamentals** *(checkpoint 1)*: query `comp.funda` directly for the audit gvkeys, with the four filters and no joins, and compare every value with the panel's row for the same `(gvkey, fyear)`. They should match exactly. Then check each firm's panel years against its CRSP membership spells, queried directly.
+   - **MD&A** *(checkpoint 3)*: for the audit firm-years, extract Item 7 with the *other* method: regex if your pipeline uses the parser, or the parser if it uses regex. Compare `char_count`. A large disagreement means one of the two is wrong, and the filing tells you which. The filings are only on WRDS, so this part runs there, as a single `qsub` task like Stage 3.
+
+   Two independent routes to the same number agreeing is far stronger evidence than one route that ran without errors. Where they disagree, you've found a bug in one of them, and you don't yet know which: that's what the filing and the 10-K are for.
+4. **Look at the extremes** *(checkpoint 3)*. `data/audit/mdna/extremes.parquet` holds the shortest and longest 1% of extractions, with their file paths. Open five of each in the filing. §8b's length table predicts what you'll find.
+
+**Write it up as you go** in `reports/AUDIT.md`, with a section per checkpoint. For each audit firm: its stratum, the last step it reached, what you checked, and what you found. Then list every problem you found and what you changed. Quote numbers only from the public 10-K, never from the vendor files. It goes into the commit with the reports.
+
+Every problem you find is a brief to fix, and then a re-run from the stage that caused it. Because the sample is fixed by the seed, the re-run traces the same firms, so you can see the fix land on the firm that exposed the problem, and `git diff reports/` shows what it did to everything else.
 
 ## 9. Validate with `pandera`
 
@@ -950,12 +1088,15 @@ What you commit:
 - `jobs/parse_mdna.sh` and `jobs/merge_mdna.sh` — the Grid Engine submission scripts. Half a dozen directives and one command each, and they are the difference between a reproducible run and "I forget how many shards I used."
 - `AGENTS.md` — the WRDS access conventions from §4d, so a teammate's agent inherits the same rules.
 - `src/schema.py` — the validation.
+- `src/qa.py`, `tests/test_qa.py`, and `src/audit_recompute.py` — the quality-report library, its tests, and the independent recomputation from §8c.
+- `reports/` — the quality reports and `AUDIT.md`. They hold aggregates and your notes, never vendor rows, which is why they can be public. Committing them is what makes `git diff reports/` work on the next run.
 - A small **fixture** file for tests: `tests/fixtures/fundamentals_sample.parquet`, ~50 rows of synthetic-or-anonymized data for `pytest` to chew on.
 - `README.md` describing how to reproduce.
 
 What you do **not** commit:
 
 - `data/raw/*.parquet` — already in `.gitignore`.
+- `data/audit/` — the audit slices are rows of vendor data, however few. Also in `.gitignore`.
 - `.pgpass` — already in `.gitignore`. Double-check.
 - WRDS username, password, or any URL with credentials baked in.
 
@@ -971,9 +1112,9 @@ git log --all -- '*.pgpass'  # should print nothing
 **There is only one working tree.** Everything in this module was authored on your laptop — the local pull, the three MD&A scripts, the job script, the schemas — and the copy on the WRDS Cloud is a synced mirror with no Git history of its own. So there's one commit, from one place:
 
 ```bash
-git add src/ jobs/ tests/ AGENTS.md pyproject.toml uv.lock README.md .gitignore
+git add src/ jobs/ tests/ reports/ AGENTS.md pyproject.toml uv.lock README.md .gitignore
 git status                   # eyeball one more time before committing
-git commit -m "M17: WRDS pulls, grid job script, validation schemas"
+git commit -m "M17: WRDS pulls, grid job script, validation schemas, quality reports and audit"
 git push
 ```
 
@@ -1009,5 +1150,7 @@ For Part 4 work going forward, **"push all" is fine on a feature branch** (low b
 - [ ] `qsub jobs/merge_mdna.sh` produced `data/raw/mdna.parquet` on the cloud, and you read its log rather than assuming it worked.
 - [ ] You `rsync`'d `mdna.parquet` down to your local `data/raw/`.
 - [ ] Both `pandera` schemas pass on their respective files.
+- [ ] `tests/test_qa.py` passes, and `reports/fundamentals/report.md` and `reports/mdna/report.md` each have a section for every step, with no step that drops rows without a reason.
+- [ ] You did all three checkpoints in §8c, each before going on: after §8a, after Stage 1, and after Stage 3. `reports/AUDIT.md` has a section for each.
 - [ ] No raw WRDS data, no `.pgpass`, no credentials of any kind appear in `git log`.
 - [ ] Your repo's `main` is the foundation Module 18 will branch off.
